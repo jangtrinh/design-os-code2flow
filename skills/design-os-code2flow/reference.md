@@ -16,14 +16,17 @@ Registered in detection order:
 2. **React Router** — `package.json` declares `react-router` or `react-router-dom`, and source contains `createBrowserRouter`, `<Routes>`, or `<Route>`
 3. **Static HTML** — one or more `.html` files with an anchor `href`, and no root `package.json`
 
-`scan` prints the adapter it chose. If none match, the CLI exits with `No compatible routes detected` and lists the three labels above.
+`scan` prints the adapter it chose. If none match, the CLI exits with `No compatible routes detected` and lists the three labels above. If the adapter recognizes the project but reads no route, `scan` fails with `no routes found` and does not write `graph.json`.
 
 ## Install
 
 ```bash
 npm i -g design-os-code2flow
 code2flow --help
+code2flow --version
 ```
+
+`npx design-os-code2flow --help` also works.
 
 From a clone:
 
@@ -43,7 +46,7 @@ Inside that clone before a global install, `npm run cli -- <command> <repo>` is 
 | :--- | :--- |
 | `code2flow scan <repo>` | Parse routes, screens, and transitions into `<repo>/.code2flow/graph.json` |
 | `code2flow init <repo> [--no-skills]` | Add local config and agent guidance (idempotent) |
-| `code2flow run <repo> [--url <server>\|--dev <cmd>] [--fail-on error\|warn\|info]` | Scan, capture, validate, lint, and export |
+| `code2flow run <repo> [--url <server>\|--dev <cmd>] [--fail-on error\|warn\|info] [--relogin]` | Scan, capture, validate, lint, and export |
 | `code2flow paths <repo> --from A --to B [--max 1..8] [--shell] [--json]` | Shortest source-evidenced paths |
 | `code2flow paths <repo> --orphans\|--dead-ends` | Topology findings |
 | `code2flow snapshot <repo> --url <devServer> [--storage-state file] [--concurrency 4] [--headed]` | Capture every screen |
@@ -53,10 +56,13 @@ Inside that clone before a global install, `npm run cli -- <command> <repo>` is 
 | `code2flow render <repo> [--png] [--pdf] [--feature id] [--story id] [--out dir] [--scale 2]` | PNG or PDF hand-outs |
 | `code2flow stories scaffold <repo> <prd.md>` | Prompt pack for writing `code2flow.stories.json` from a PRD |
 | `code2flow stories validate <repo>` | Check the story manifest against the graph |
-| `code2flow lint <repo> [--json] [--fail-on error\|warn]` | The eight lint rules |
+| `code2flow lint <repo> [--json] [--fail-on error\|warn\|info]` | The eight lint rules |
 | `code2flow diff <repo> --from <graph.json\|repo> [--json] [--exit-code]` | What changed since an earlier scan |
+| `code2flow --version` | Version of this package |
 
-`login` also accepts `--manual`, `--relogin`, `--email-env`, `--password-env`, `--path`, and `--success-url`. Scripted login reads credentials from the named environment variables.
+`login` also accepts `--manual`, `--email-env`, `--password-env`, `--path`, and `--success-url`. Scripted login reads credentials from the named environment variables. `run --relogin` signs in again instead of reusing a saved session.
+
+Unknown flags, extra arguments, and values a flag does not take are usage errors. Flags may be written `--fail-on warn` or `--fail-on=warn`.
 
 ## Typical sequence
 
@@ -106,7 +112,7 @@ Add `.code2flow/` to the target repo's `.gitignore`.
 
 - `0` — success, or lint found nothing at the fail threshold
 - `1` — command error, or lint findings at or above `--fail-on`
-- `2` — usage error, or `run`/`login` could not start (missing server URL, port already in use, malformed manifest)
+- `2` — usage error, or `run`/`login` could not start (missing server URL, port already in use, no routes found, no screen could be captured, malformed manifest)
 
 ## Limits
 

@@ -28,6 +28,7 @@ Confirm the binary before mapping a repo:
 
 ```bash
 code2flow --help
+code2flow --version
 ```
 
 If `code2flow` is missing, install the published package (Node 20+):
@@ -61,7 +62,8 @@ The package `bin` is `dist/cli/index.js`. During development inside that clone, 
 ## Quality Bar
 
 - Commands in this skill match `code2flow --help` and the repository README.
-- `scan` names the adapter it chose. Unsupported stacks fail with `No compatible routes detected`.
+- `scan` names the adapter it chose. Unsupported stacks fail with `No compatible routes detected`. A recognized project with no readable route fails with `no routes found`.
+- Unknown flags, extra arguments, and invalid `--fail-on` values are usage errors (exit 2). Flags may be written `--fail-on warn` or `--fail-on=warn`.
 - Dynamic routes without a concrete URL are `needs-sample` findings until `routeExamples` is set in `code2flow.config.json`.
 - `.code2flow/` is generated output. Do not commit it. Screenshots from a login session may contain real account data; pass that reminder on.
 - When this skill is used inside a clone of the Code2Flow repository, `python3 scripts/self_check.py` from the clone root checks repository files. That script lives in the clone.
