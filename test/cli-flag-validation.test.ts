@@ -36,6 +36,12 @@ describe("CLI flags (seam: process exit codes)", () => {
       expect(r.code).toBe(2); expect(r.out).toBe(`snapshot: --concurrency "${n}" must be a positive integer`);
     }
   });
+  it("refuses a single dash, an extra argument and an empty value, which used to be dropped or read as the current folder", async () => {
+    const dash = await cli("lint", fx.dir, "-fail-on", "warn"); expect(dash.code).toBe(2); expect(dash.out).toMatch(/^lint: unknown flag -fail-on; lint takes --json, --fail-on/);
+    const extra = await cli("lint", fx.dir, "warn"); expect(extra.code).toBe(2); expect(extra.out).toBe('lint: unexpected argument "warn"');
+    const empty = await cli("diff", fx.dir, "--from", "", "--exit-code"); expect(empty.code).toBe(2); expect(empty.out).toBe("diff: --from needs a value");
+    expect((await cli("toString", "--json")).code).toBe(2);
+  });
   it("checks the flags of run before it starts anything", async () => {
     const r = await cli("run", fx.dir, "--dev", "touch started", "--fail-on", "warning");
     expect(r.code).toBe(2); expect(r.out).toBe('run: --fail-on "warning" is not a level; use error, warn or info');

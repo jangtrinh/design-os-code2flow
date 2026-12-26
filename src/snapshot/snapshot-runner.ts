@@ -61,7 +61,7 @@ export async function runSnapshot(rootDir: string, graph: CanonicalFlowGraph, sa
             } catch (err) {
               // A dev server compiling a page on first hit routinely exceeds the navigation timeout: one retry at the end of the queue.
               if (attempt === 0) { jobs.push([id, url, 1]); bump(counters, "snapshot", "capture-retried"); continue; }
-              const reason = String((err as Error).message).split("\n")[0]; firstFailure ||= reason;
+              const reason = String((err as Error).message).split("\n")[0]; firstFailure ||= reason || "no reason given";
               bump(counters, "snapshot", "capture-failed"); log(`  capture failed ${id} ${url}: ${reason.slice(0, 120)}`); done.add(id);
             }
           }

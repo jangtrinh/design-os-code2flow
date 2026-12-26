@@ -86,7 +86,7 @@ npx code2flow lint /path/to/repo --fail-on error   # broken links, orphans, dead
 npx code2flow diff /path/to/repo --from previous-graph.json   # or --from /path/to/older-checkout; --exit-code, --json
 ```
 
-Exit codes: `0` ok, `1` findings at or above `--fail-on` (or a command error, printed as one line), `2` usage. An unknown flag, or a value a flag does not take (`--fail-on warning`), is a usage error, so a typo cannot turn the check off. Flags may be written `--fail-on warn` or `--fail-on=warn`.
+Exit codes: `0` ok, `1` findings at or above `--fail-on` (or a command error, printed as one line), `2` usage. An unknown flag, an extra argument, or a value a flag does not take (`--fail-on warning`) is a usage error, so a typo cannot turn the check off. Flags may be written `--fail-on warn` or `--fail-on=warn`.
 
 A broken link in the shared menu is reported once, with `shell` as its screen.
 
