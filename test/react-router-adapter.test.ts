@@ -27,7 +27,9 @@ describe("React Router adapter", () => {
 
   it("counts navigation outside a route instead of fabricating a source", async () => {
     const graph = (await reactRouterAdapter.ingest(fixture, reactRouterAdapter.detect(fixture)!)).graph;
-    expect(graph.counters["src/routes.tsx"]?.["navigation-without-route"]).toBe(2);
+    // Footer is rendered by no route. Home is: it is the index route of "/", so its link has a source.
+    expect(graph.counters["src/routes.tsx"]?.["navigation-without-route"]).toBe(1);
+    expect(graph.edges.map(key)).toContain("/ -> /users/[id]");
     expect(graph.edges.find((edge) => edge.trigger === "Link: Footer users")).toBeUndefined();
   });
 });

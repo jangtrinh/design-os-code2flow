@@ -1,85 +1,73 @@
-import * as t from "@babel/types";
+import type * as t from "@babel/types";
 import type { ScreenNode } from "../../schema/index.js";
 import type { ParsedFile } from "../nextjs-app-router/parse-source-file.js";
-import { traverseFile } from "../nextjs-app-router/parse-source-file.js";
+import { collectRoutes } from "./route-tree.js";
 
 export interface ReactRouteRegistry {
   screens: ScreenNode[];
   componentRoutes: Map<string, string>;
+  /** Route by the `<Route>` or object that declares it, for links written there and not in a component. SHELL: a layout around everything; null: a route whose path cannot be read. */
+  nodeRoutes: Map<t.Node, string | null>;
   shellComponents: Set<string>;
+  /** Path a relative link starts from in a layout that has no path of its own; null when it wraps routes in more than one place. */
+  layoutBases: Map<string, string | null>;
+  /** Where `..` leads from a route: its parent route, not its parent folder. */
+  parentRoutes: Map<string, string>;
   resolve(path: string): string | null;
 }
 
-interface FoundRoute { path: string; component: string | null; file: string; shell: boolean }
-
-export function buildReactRouteRegistry(files: ParsedFile[]): ReactRouteRegistry {
-  const found: FoundRoute[] = [];
-  for (const file of files) traverseFile(file, {
-    JSXElement(path) {
-      if (!t.isJSXIdentifier(path.node.openingElement.name, { name: "Route" })) return;
-      const value = jsxAttribute(path.node.openingElement, "path");
-      const parent = path.findParent((p) => p.isJSXElement() && t.isJSXIdentifier(p.node.openingElement.name, { name: "Route" }));
-      const parentPath = parent && parent.isJSXElement() ? jsxAttribute(parent.node.openingElement, "path") : null;
-      const fullPath = joinPath(parentPath, value ?? (jsxAttribute(path.node.openingElement, "index") !== null ? "" : null));
-      if (fullPath) found.push({ path: fullPath, component: elementComponent(path.node.openingElement), file: file.file, shell: path.node.children.some((child) => t.isJSXElement(child) && t.isJSXIdentifier(child.openingElement.name, { name: "Route" })) });
-    },
-    CallExpression(path) {
-      if (!t.isIdentifier(path.node.callee, { name: "createBrowserRouter" }) || !t.isArrayExpression(path.node.arguments[0])) return;
-      collectObjects(path.node.arguments[0], null, file.file, found);
-    },
-  });
-  const seen = new Set<string>();
+export function buildReactRouteRegistry(files: ParsedFile[], rootDir: string, skip: (file: string) => void): ReactRouteRegistry {
   const componentRoutes = new Map<string, string>();
+  const nodeRoutes = new Map<t.Node, string | null>();
   const shellComponents = new Set<string>();
-  const screens = found.flatMap((route) => {
+  const layoutBases = new Map<string, string | null>();
+  const seen = new Set<string>();
+  const parentRoutes = new Map<string, string>();
+  const wrapped = new Map<string, Set<string>>();
+  const screens: ScreenNode[] = [];
+  for (const route of collectRoutes(files, rootDir, skip)) {
+    if (route.component && route.layout) shellComponents.add(route.component);
+    const parent = canonicalPath(basePath(route.parent ?? "/"));
+    if (route.path === null) {
+      nodeRoutes.set(route.node, route.parent ? canonicalPath(route.parent) : route.layout ? SHELL : null);
+      if (route.component && route.layout) {
+        const known = layoutBases.get(route.component);
+        const sameBase = route.parent !== undefined && (known === undefined || known === parent);
+        layoutBases.set(route.component, sameBase ? parent : null);
+      }
+      continue;
+    }
     const id = canonicalPath(route.path);
-    if (seen.has(id)) return [];
+    const first = !seen.has(id);
     seen.add(id);
-    if (route.component) componentRoutes.set(route.component, id);
-    if (route.component && route.shell) shellComponents.add(route.component);
-    return [{ id, kind: "route" as const, filePath: route.file, dynamic: id.includes("[" ) || undefined, catchAll: id.includes("[...") || undefined }];
-  }).sort((a, b) => a.id.localeCompare(b.id));
-  return { screens, componentRoutes, shellComponents, resolve: resolver(screens) };
-}
-
-function collectObjects(array: t.ArrayExpression, parent: string | null, file: string, out: FoundRoute[]): void {
-  for (const item of array.elements) {
-    if (!t.isObjectExpression(item)) continue;
-    const path = objectString(item, "path");
-    const fullPath = joinPath(parent, path ?? (objectHas(item, "index") ? "" : null));
-    const children = objectArray(item, "children");
-    if (fullPath) out.push({ path: fullPath, component: objectElementComponent(item), file, shell: Boolean(children) });
-    if (children) collectObjects(children, fullPath ?? parent, file, out);
+    nodeRoutes.set(route.node, id);
+    // An index route repeats its parent's path: same screen, but its component owns the links on it.
+    if (route.component && (first || !componentRoutes.has(route.component))) componentRoutes.set(route.component, id);
+    for (const name of route.wrappers) wrapped.set(name, (wrapped.get(name) ?? new Set()).add(id));
+    if (!first) continue;
+    for (const path of [id, canonicalPath(basePath(route.path))]) if (!parentRoutes.has(path)) parentRoutes.set(path, parent);
+    screens.push({ id, kind: "route", filePath: route.file, dynamic: id.includes("[") || undefined, catchAll: id.includes("[...") || undefined });
   }
+  // A guard around many routes belongs to none of them; around one route it is part of that screen.
+  for (const [name, ids] of wrapped) if (ids.size === 1 && !componentRoutes.has(name)) componentRoutes.set(name, [...ids][0]);
+  screens.sort((a, b) => a.id.localeCompare(b.id));
+  return { screens, componentRoutes, nodeRoutes, shellComponents, layoutBases, parentRoutes, resolve: resolver(screens) };
 }
 
-function jsxAttribute(node: t.JSXOpeningElement, name: string): string | null {
-  const attr = node.attributes.find((a): a is t.JSXAttribute => t.isJSXAttribute(a) && t.isJSXIdentifier(a.name, { name }));
-  if (!attr) return null;
-  if (t.isStringLiteral(attr.value)) return attr.value.value;
-  return attr.value && t.isJSXExpressionContainer(attr.value) && t.isStringLiteral(attr.value.expression) ? attr.value.expression.value : null;
-}
+/** Source of an edge that belongs to every screen inside a layout. */
+export const SHELL = "shell";
 
-function elementComponent(node: t.JSXOpeningElement): string | null {
-  const attr = node.attributes.find((a): a is t.JSXAttribute => t.isJSXAttribute(a) && t.isJSXIdentifier(a.name, { name: "element" }));
-  if (!attr || !t.isJSXExpressionContainer(attr.value) || !t.isJSXElement(attr.value.expression)) return null;
-  return t.isJSXIdentifier(attr.value.expression.openingElement.name) ? attr.value.expression.openingElement.name.name : null;
-}
-
-function property(item: t.ObjectExpression, name: string): t.Expression | null {
-  const prop = item.properties.find((p): p is t.ObjectProperty => t.isObjectProperty(p) && ((t.isIdentifier(p.key) && p.key.name === name) || (t.isStringLiteral(p.key) && p.key.value === name)));
-  return prop && t.isExpression(prop.value) ? prop.value : null;
-}
-function objectString(item: t.ObjectExpression, name: string): string | null { const value = property(item, name); return t.isStringLiteral(value) ? value.value : null; }
-function objectArray(item: t.ObjectExpression, name: string): t.ArrayExpression | null { const value = property(item, name); return t.isArrayExpression(value) ? value : null; }
-function objectHas(item: t.ObjectExpression, name: string): boolean { return property(item, name) !== null; }
-function objectElementComponent(item: t.ObjectExpression): string | null {
-  const value = property(item, "element");
-  return t.isJSXElement(value) && t.isJSXIdentifier(value.openingElement.name) ? value.openingElement.name.name : null;
-}
-function joinPath(parent: string | null, child: string | null): string | null { if (child === null) return null; if (child.startsWith("/")) return child; return `${parent === "/" ? "" : parent ?? ""}/${child}`; }
+/** What a splat route adds to the path is known only at runtime: its children and `..` go by the part before it. */
+export function basePath(path: string): string { return path.replace(/\/\*$/, "") || "/"; }
 function canonicalPath(path: string): string { const clean = (path.replace(/\/+$/, "") || "/").replace(/:([^/]+)/g, "[$1]").replace(/\*/g, "[...rest]"); return clean.startsWith("/") ? clean : `/${clean}`; }
 function resolver(screens: ScreenNode[]): (path: string) => string | null {
-  const candidates = screens.map((screen) => ({ id: screen.id, regex: new RegExp(`^${screen.id.split("/").map((part) => part === "[...rest]" ? ".+" : /^\[.+\]$/.test(part) ? "[^/]+" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("/")}$`) })).sort((a, b) => Number(a.id.includes("[...")) - Number(b.id.includes("[...")));
-  return (path) => { const clean = path.split(/[?#]/)[0].replace(/\/+$/, "") || "/"; return screens.find((s) => s.id === clean)?.id ?? candidates.find((c) => !c.id.includes("[...rest]") && c.regex.test(clean))?.id ?? null; };
+  const literals = (id: string): number => id.split("/").filter((part) => part && !part.startsWith("[")).length;
+  // React Router ranks by how literal a route is, not by order. Splat routes stay out: they would accept every dead link.
+  const candidates = screens.filter((s) => !s.id.includes("[...rest]")).map(({ id }) => ({ id, regex: new RegExp(`^${id.split("/").slice(1).map(segmentPattern).join("")}$`) })).sort((a, b) => literals(b.id) - literals(a.id));
+  return (path) => { const clean = path.split(/[?#]/)[0].replace(/\/+$/, ""); return screens.find((s) => s.id === (clean || "/"))?.id ?? candidates.find((c) => c.regex.test(clean))?.id ?? null; };
+}
+function segmentPattern(part: string): string {
+  const name = part.replace(/\?(\]?)$/, "$1"); // `:id?` and `en?` may be left out
+  const pattern = /^\[.+\]$/.test(name) ? "/[^/]+" : `/${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`;
+  return name === part ? pattern : `(?:${pattern})?`;
 }

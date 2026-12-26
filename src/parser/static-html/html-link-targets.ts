@@ -2,9 +2,7 @@ import { posix } from "node:path";
 import type { Counters, ScreenNode } from "../../schema/index.js";
 import type { RouteResolver } from "../adapter-types.js";
 import type { HtmlFile } from "./screen-edges.js";
-import { isLocalAssetHref } from "../asset-link.js";
-
-const externalHref = /^(https?:)?\/\/|^(mailto|tel):/;
+import { EXTERNAL_HREF, isLocalAssetHref } from "../asset-link.js";
 
 /** Resolves a literal HTML href to a route, State Screen, or external target. */
 export function targetForHtmlHref(
@@ -21,11 +19,11 @@ export function targetForHtmlHref(
     incrementCounter(counters, file.file, "anchor-hash");
     return null;
   }
-  if (externalHref.test(href)) {
+  if (EXTERNAL_HREF.test(href)) {
     incrementCounter(
       counters,
       file.file,
-      href.startsWith("mailto:") ? "mailto-link" : "external-link",
+      /^mailto:/i.test(href) ? "mailto-link" : "external-link",
     );
     return `external:${href}`;
   }
@@ -33,7 +31,7 @@ export function targetForHtmlHref(
     incrementCounter(counters, file.file, "asset-link");
     return null;
   }
-  const path = resolveHtmlHref(file.route, href);
+  const path = resolveHtmlHref(file.file, href);
   const route = resolver.resolve(path);
   if (!route) return `missing:${path.split(/[?#]/)[0]}`;
   const tab = path.match(/[?&]tab=([^&#]+)/);
@@ -53,14 +51,17 @@ export function targetForHtmlHref(
   return id;
 }
 
-function resolveHtmlHref(route: string, href: string): string {
-  return (
-    posix.normalize(
-      href.startsWith("/") ? href : posix.join(posix.dirname(route), href),
-    )
-      .replace(/\.html(?=\?|#|$)/, "")
-      .replace(/\/index(?=\?|#|$)/, "") || "/"
-  );
+/** Relative links are relative to the file's folder: `docs/index.html` is the route `/docs`, but its `guide.html` is `/docs/guide`. An empty path stays on the page. */
+function resolveHtmlHref(file: string, href: string): string {
+  const [path] = href.split(/[?#]/);
+  const target = path.startsWith("/")
+    ? path
+    : posix.join("/", path ? posix.dirname(file) : file, path);
+  const route = posix
+    .normalize(target)
+    .replace(/\.html$/, "")
+    .replace(/\/index$/, "");
+  return (route || "/") + href.slice(path.length);
 }
 
 function incrementCounter(

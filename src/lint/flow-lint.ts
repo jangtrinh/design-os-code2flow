@@ -48,8 +48,8 @@ export function lintFlow(input: LintInputs): LintReport {
     if (!outbound.get(r.id) && !inplace.get(r.id) && !/404|403|not-found/i.test(r.id)) add("dead-end", "info", r, "no transition leaves this screen (no button, link or form leads anywhere)", r.filePath);
     if (input.meta && !(r.id in input.meta)) add("not-captured", "info", r, "no screenshot (no URL, or capture failed)");
   }
+  for (const e of graph.edges) if (e.target.startsWith("missing:")) add("broken-link", "error", e.source, `"${e.trigger}" links to ${e.target.slice(8)}, which is not a route`, `${e.evidence.file}:${e.evidence.line}`); // the menu too: its source is "shell", and it is on every screen
   for (const e of screenEdges) {
-    if (e.target.startsWith("missing:")) add("broken-link", "error", e.source, `"${e.trigger}" links to ${e.target.slice(8)}, which is not a route`, `${e.evidence.file}:${e.evidence.line}`);
     if (e.confidence === "low" && !DISMISS.test(e.trigger)) add("low-confidence", "info", e.source, `"${e.trigger}" → ${e.target} needs review (${e.pattern})`, `${e.evidence.file}:${e.evidence.line}`);
   }
   for (const id of input.samples?.needsSample ?? []) add("needs-sample", "warn", id, "dynamic route with no concrete URL: add it to code2flow.config.json routeExamples");

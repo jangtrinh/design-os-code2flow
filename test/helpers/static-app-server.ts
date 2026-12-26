@@ -18,7 +18,7 @@ export function startStaticApp(): Promise<{ server: Server; url: string }> {
   return new Promise((ok) => server.listen(0, "127.0.0.1", () => ok({ server, url: `http://127.0.0.1:${(server.address() as { port: number }).port}` })));
 }
 
-/** Serves the scripted-login fixture with a real browser-side localStorage session. */
+/** Serves the scripted-login fixture with a real browser-side localStorage session, and a page at every address without an extension. */
 export function startLoginApp(): Promise<{ server: Server; url: string }> {
   const fixture = new URL("../../fixtures/synthetic/login-app/", import.meta.url);
   const page = (name: string): string => readFileSync(fileURLToPath(new URL(name, fixture)), "utf8");
@@ -27,6 +27,7 @@ export function startLoginApp(): Promise<{ server: Server; url: string }> {
     res.setHeader("content-type", "text/html");
     if (pathname === "/login.html") return res.end(page("login.html"));
     if (pathname === "/dashboard.html") return res.end(page("dashboard.html"));
+    if (!pathname.includes(".")) return res.end(`<!doctype html><title>${pathname}</title><h1>${pathname}</h1>`);
     res.statusCode = 404; res.end("not found");
   });
   return new Promise((ok) => server.listen(0, "127.0.0.1", () => ok({ server, url: `http://127.0.0.1:${(server.address() as { port: number }).port}` })));

@@ -2,6 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import * as t from "@babel/types";
 import type { ActionEdge, Counters } from "../../schema/index.js";
+import { EXTERNAL_HREF, isLocalAssetHref } from "../asset-link.js";
 import { lineOf, parseSourceFile, snippetAt, traverseFile, type ParseCache, type ParsedFile } from "./parse-source-file.js";
 import type { RouteRegistry } from "./route-registry.js";
 
@@ -45,7 +46,13 @@ export function detectShellNavigation(rootDir: string, appDir: string, pages: Pa
     if (!parsed) { bump(counters, relative(rootDir, abs), "parse-error"); continue; }
     for (const link of literalHrefs(parsed)) {
       if (link.href === "" || link.href.startsWith("#")) { bump(counters, parsed.file, "shell-empty-href"); continue; }
-      const target = /^(https?:)?\/\//.test(link.href) ? `external:${link.href}` : registry.resolve(link.href) ?? `missing:${link.href.split("?")[0]}`;
+      if (link.pathList) { bump(counters, parsed.file, "path-list-not-a-link"); continue; } // `["/_next", "/static", "favicon.ico"]`: several paths and no label in front are data, not a menu
+      // `{ href: "brand-cream" }` in data next to the menu is a token, as in a prop: without a path shape it is not a link.
+      if (link.fromData && !/[\/#?.:]/.test(link.href)) { bump(counters, parsed.file, "prop-value-not-a-path"); continue; }
+      if (isLocalAssetHref(rootDir, link.href, parsed.file)) { bump(counters, parsed.file, "asset-link"); continue; }
+      const external = EXTERNAL_HREF.test(link.href); const route = external ? null : registry.resolve(link.href);
+      if (!external && !route && registry.servesUnmapped(link.href)) { bump(counters, parsed.file, "link-to-unmapped-route"); continue; }
+      const target = external ? `external:${link.href}` : route ?? `missing:${link.href.split("?")[0]}`;
       if (seen.has(target)) { bump(counters, parsed.file, "merged-identical-edge"); continue; }
       seen.add(target);
       edges.push({ id: `shell${++seq}`, source: "shell", target, trigger: link.label ? `Nav: ${link.label}` : "Shell nav", confidence: "high", pattern: "shell-nav-literal", evidence: { file: parsed.file, line: link.line, snippet: link.snippet }, scope: "shell", resolved: !/^(external|missing):/.test(target), href: link.href });
@@ -122,7 +129,7 @@ function walkLayouts(dir: string, out: string[]): void {
   }
 }
 
-interface LiteralHref { href: string; label?: string; line: number; snippet: string }
+interface LiteralHref { href: string; label?: string; line: number; snippet: string; fromData?: boolean; pathList?: boolean }
 
 /** `<Link href="/x">Label</Link>` and `{ href: "/x", label: "Users" }` entries in nav data. */
 function literalHrefs(parsed: ParsedFile): LiteralHref[] {
@@ -138,15 +145,16 @@ function literalHrefs(parsed: ParsedFile): LiteralHref[] {
       const href = props.find((q) => (q.key as t.Identifier).name === "href");
       if (!href || !t.isStringLiteral(href.value)) return;
       const label = props.find((q) => /^(label|title|name)$/.test((q.key as t.Identifier).name));
-      out.push({ href: href.value.value, label: label && t.isStringLiteral(label.value) ? label.value.value : undefined, line: lineOf(href), snippet: snippetAt(parsed, href) });
+      out.push({ href: href.value.value, label: label && t.isStringLiteral(label.value) ? label.value.value : undefined, line: lineOf(href), snippet: snippetAt(parsed, href), fromData: true });
     },
     // nav data as tuples: `const links = [["Home", "/"], ["Products", "/products"]] as const` mapped into <Link href={href}>
     ArrayExpression(p) {
       const strings = p.node.elements.filter((e): e is t.StringLiteral => t.isStringLiteral(e));
       if (strings.length < 2 || strings.length !== p.node.elements.length) return;
-      const href = strings.find((e) => /^(\/|https?:\/\/)/.test(e.value)); if (!href) return;
+      const paths = strings.filter((e) => /^(\/|https?:\/\/)/.test(e.value)); if (!paths.length) return;
+      const [href] = paths;
       const label = strings.find((e) => e !== href);
-      out.push({ href: href.value, label: label?.value, line: lineOf(href), snippet: snippetAt(parsed, href) });
+      out.push({ href: href.value, label: label?.value, line: lineOf(href), snippet: snippetAt(parsed, href), pathList: paths.length > 1 && strings[0] === href });
     },
   });
   return out;

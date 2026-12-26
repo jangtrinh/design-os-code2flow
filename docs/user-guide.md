@@ -51,7 +51,7 @@ Exit codes:
 | --- | --- | --- |
 | `0` | The run completed with no lint errors. | Open the export or start the viewer. |
 | `1` | The run completed, but lint found a broken link. | Run `code2flow lint /path/to/your-app` and fix or review the listed link. |
-| `2` | The run did not start or finish. | Read the one-line error; common causes are no `serverUrl`, a busy configured port, a failed dev server, or a malformed Story Manifest. |
+| `2` | The run did not start or finish. | Read the one-line error; common causes are no `serverUrl`, a busy configured port, a failed dev server, another app running at the URL, or a malformed Story Manifest. |
 
 If your app is already running, use its exact URL instead of starting another server:
 
@@ -265,7 +265,8 @@ If the agent cannot find the skill: copy the package's `.claude/skills/` directo
 | --- | --- | --- |
 | Port already in use | `run` found something on the configured app port, or `serve` cannot claim 4317. | Stop the conflicting process; do not switch ports automatically. |
 | No adapter detected | The target does not match a shipped Next.js App Router, React Router, or static HTML adapter. | Check [adapters](adapters.md) and run the tool from the app root. |
-| Screenshots missing | A capture failed, has no URL, is login-gated, or was clipped at the cap. | Read `.code2flow/run-summary.json` and lint output; use `login` or fix the app server. |
+| *is not serving this app* | Another app answers at the URL, or this one runs under a base path. | Start the right app, or add the base path to `--url`. |
+| Screenshots missing | A capture failed (also when the page answers with an HTTP error), has no URL, is login-gated, or was clipped at the cap. | Read `.code2flow/run-summary.json` and lint output; use `login` or fix the app server. |
 | Dynamic route without a sample | Code2Flow knows `/products/[slug]` but not a concrete product URL. | Add a full URL to `routeExamples` in `code2flow.config.json`. |
 | `[locale]` routes fail with a redirect loop | The app`s default locale is rewritten by its middleware locally (`ERR_TOO_MANY_REDIRECTS`). | Set `"locale": "en"` (a locale that answers 200) in `code2flow.config.json` and run again. |
 | Export split around 14 MB | One offline HTML would be too large to share comfortably. | Send the per-feature HTML files; each opens offline and retains the whole graph. |

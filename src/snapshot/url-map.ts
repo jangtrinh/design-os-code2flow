@@ -1,22 +1,22 @@
-import type { CanonicalFlowGraph, RouteSamples } from "../schema/index.js";
+import { routePattern, type CanonicalFlowGraph, type RouteSamples } from "../schema/index.js";
 
 /** Screen id → concrete URL to open, or null when the route has no sample yet. */
 export type UrlMap = Record<string, string | null>;
 
-/** Matches a concrete path against a route id with [param] / [...rest] segments. */
+/** Matches a concrete path against a route id with [param] / [...rest] / [[...rest]] segments. */
 export function routeMatches(routeId: string, path: string): boolean {
-  const pattern = routeId.split("/").map((seg) => (/^\[\.\.\..+\]$/.test(seg) ? ".+" : /^\[.+\]$/.test(seg) ? "[^/]+" : seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).join("/");
-  return new RegExp(`^${pattern}$`).test(path.split("?")[0].split("#")[0]);
+  return routePattern(routeId).test(path.split("?")[0].split("#")[0]);
 }
 
 /**
  * Builds the URL for every screen: static routes are their own id; dynamic routes take the first
  * sample; State Screens append their `?key=value` (or `#…` for local overlays, which are rendered by
- * the parent URL and need no query).
+ * the parent URL and need no query). `byFileName` opens static pages as `/about.html`, for a server without short addresses.
  */
-export function buildUrlMap(graph: CanonicalFlowGraph, samples: RouteSamples): UrlMap {
+export function buildUrlMap(graph: CanonicalFlowGraph, samples: RouteSamples, byFileName = false): UrlMap {
   const map: UrlMap = {};
-  const routeUrl = (routeId: string): string | null => (routeId.includes("[") ? samples.samples[routeId]?.[0] ?? null : routeId);
+  const file = (routeId: string): string => `/${graph.screens.find((s) => s.id === routeId)?.filePath}`;
+  const routeUrl = (routeId: string): string | null => (byFileName && routeId !== "/" ? file(routeId) : routeId.includes("[") ? samples.samples[routeId]?.[0] ?? null : routeId);
   for (const s of graph.screens) {
     if (s.kind === "route") { map[s.id] = routeUrl(s.id); continue; }
     const parent = s.parentScreenId ?? s.id.split(/[?#]/)[0];

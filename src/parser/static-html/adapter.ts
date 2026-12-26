@@ -17,19 +17,22 @@ import { dedupeShellEdges, sharedShellKeys } from "./shell-navigation.js";
 
 export interface StaticHtmlDetection {
   files: string[];
+  counters: Counters;
 }
 
 /** Detects and ingests plain HTML sites into the canonical flow graph. */
 export const staticHtmlAdapter: IngestorAdapter<StaticHtmlDetection> = {
   id: "static-html",
   label: "Static HTML",
+  routeSource: ".html files",
   detect(rootDir) {
     if (hasPackageManifest(rootDir)) return null;
-    const files = htmlPaths(rootDir);
+    const counters: Counters = {};
+    const files = htmlPaths(rootDir, counters);
     const hasAnchor = files.some((file) =>
       /<a\b[^>]*\bhref\s*=/i.test(readFileSync(`${rootDir}/${file}`, "utf8")),
     );
-    return hasAnchor ? { files } : null;
+    return hasAnchor ? { files, counters } : null;
   },
   async ingest(rootDir, detected) {
     const files: HtmlFile[] = detected.files.map((file) => ({
@@ -43,7 +46,7 @@ export const staticHtmlAdapter: IngestorAdapter<StaticHtmlDetection> = {
       filePath: file,
     }));
     const resolver = createStaticHtmlResolver(routeScreens);
-    const counters: Counters = {};
+    const counters: Counters = { ...detected.counters };
     const stateScreens = new Map<string, ScreenNode>();
     const links = files.flatMap((file) => collectHtmlLinks(file, stateScreens));
     const shellKeys = sharedShellKeys(
@@ -67,7 +70,14 @@ export const staticHtmlAdapter: IngestorAdapter<StaticHtmlDetection> = {
     }
     for (const file of files)
       edges.push(
-        ...locationEdgesForHtmlFile(file, resolver, () => `e${++sequence}`),
+        ...locationEdgesForHtmlFile(
+          file,
+          rootDir,
+          resolver,
+          stateScreens,
+          counters,
+          () => `e${++sequence}`,
+        ),
       );
     return {
       graph: {

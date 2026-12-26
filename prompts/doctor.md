@@ -22,4 +22,4 @@ Run a read-only diagnostic check of the `design-os-code2flow` installation and r
    - Manifest integrity (`.claude-plugin`, `.codex-plugin`, `.agents/plugins`, `.factory-plugin`)
    - Canonical skill (`skills/design-os-code2flow/SKILL.md`)
    - Trust & privacy governance (`PRIVACY.md`, `SECURITY.md`, `LICENSE`)
-   - Domain command readiness (`node bin/code2flow.mjs audit .`)
+   - CLI readiness (`node dist/cli/index.js --version`, after `npm run build`)
