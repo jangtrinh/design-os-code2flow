@@ -17,7 +17,7 @@ describe("what the published pages say (seam: public text vs the CLI)", () => {
     const usage = (await cli("--help")).out; const known = new Set([...usage.matchAll(/^ {2}code2flow (\w+)/gm)].map((m) => m[1])); expect(known.size).toBe(12);
     const wrong = PUBLIC.flatMap((file) => [...read(file).matchAll(/(?:npx (?:design-os-)?code2flow|(?:^|[`>]|&amp;&amp; )code2flow|dist\/cli\/index\.js|bin\/code2flow\.mjs) +([a-z]+)/gm)].filter((m) => !known.has(m[1])).map((m) => `${file}: ${m[0]}`));
     expect(wrong).toEqual([]);
-    expect([...PUBLIC, "src/cli/init-command.ts"].filter((file) => /npx code2flow\b/.test(read(file)))).toEqual([]); // the npm package of that name is another project
+    expect([...PUBLIC, "src/cli/init-command.ts"].filter((file) => /npx code2flow\b/.test(read(file)))).toEqual([]); // the npm package is `design-os-code2flow`
   });
   it("promises only the frameworks, rules and outputs that exist", () => {
     const wrong = PUBLIC.flatMap((file) => read(file).split("\n").filter((line) => /heuristic|mermaid|swiftui|flutter|jetpack|tanstack|\bexpo\b|\bSDK\b|programmatic|bin\/code2flow|\b7\b.{0,24}framework|\bmobile\b|library api/i.test(line) && !/\b(not|no)\b/i.test(line) && !/design-os-apple|Apple Design OS|ds-icon-row-meta/.test(line)).map((line) => `${file}: ${line.trim().slice(0, 90)}`));
