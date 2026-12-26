@@ -13,7 +13,7 @@ type Answer = string | [status: number, body: string] | undefined;
 function serve(answer: (path: string, accept: string) => Answer): Promise<string> {
   const server = createServer((req, res) => {
     const found = answer(new URL(req.url ?? "/", "http://x").pathname, req.headers.accept ?? "") ?? [404, html("Not found")]; const [status, body] = typeof found === "string" ? [200, found] : found;
-    res.writeHead(status, { "content-type": "text/html" }); res.end(body);
+    res.writeHead(status, status === 302 ? { location: body } : { "content-type": "text/html" }); res.end(body);
   });
   servers.push(server);
   return new Promise((ok) => server.listen(0, "127.0.0.1", () => ok(`http://127.0.0.1:${(server.address() as { port: number }).port}`)));
@@ -75,7 +75,8 @@ describe("snapshot against pages that are not the screen (seam: exit code and .c
 
   it("compares the home page too when there is only one other page", async () => {
     fx = tempRepo("two-pages", { "package.json": NEXT["package.json"], "app/page.tsx": PAGE, "app/about/page.tsx": PAGE });
-    expect((await snapshot(await serve(() => html("Vite App")))).code).toBe(1);
+    expect((await snapshot(await serve(() => html("Vite App")))).code).toBe(1); fx.cleanup();
+    fx = tempRepo("home-redirect", NEXT); expect((await snapshot(await serve((p) => (p === "/" ? [302, "/login"] : html("Vite App"))))).code).toBe(1);
   }, 60_000);
 
   it("accepts a sign-in page that Next.js itself puts at every address", async () => {
@@ -89,9 +90,16 @@ describe("snapshot against pages that are not the screen (seam: exit code and .c
     fx = tempRepo("html-only", NEXT); expect((await snapshot(await serve((p, accept) => (p === "/" || accept.includes("text/html") ? html(p) : undefined)))).out).toMatch(/4 captured, 0 failed/);
   }, 60_000);
 
+  it("asks every section of the app, however many pages one of them has", async () => {
+    const files: Record<string, string> = { "package.json": NEXT["package.json"], "app/page.tsx": PAGE, "app/constructor/page.tsx": PAGE, "code2flow.config.json": JSON.stringify({ routeExamples: Object.fromEntries("abc".split("").map((c) => [`/constructor/${c}/[id]`, [`/constructor/${c}/1`]])) }) };
+    for (const c of "abcdefgh") files[`app/admin/${c}/page.tsx`] = PAGE; for (const c of "abc") files[`app/constructor/${c}/[id]/page.tsx`] = PAGE;
+    fx = tempRepo("hidden-section", files); expect((await snapshot(await serve((p) => (p.startsWith("/admin") ? undefined : html(p))))).out).toMatch(/5 captured, 8 failed/);
+  }, 60_000);
+
   it("accepts a React Router app rendered on the server, and a title written with entities", async () => {
-    fx = tempRepo("rendered-titles", { ...ROUTER, "index.html": html("Vite + React") }); expect((await snapshot(await serve((p) => html(`Page ${p}`)))).code).toBe(0); fx.cleanup();
-    fx = tempRepo("entities", { ...ROUTER, "index.html": `<!-- <title>Old</title> -->${html("Bread &amp; Butter")}` }); expect((await snapshot(await serve(() => html("Bread & Butter")))).code).toBe(0);
+    fx = tempRepo("rendered-titles", { ...ROUTER, "index.html": html("Vite + React") }); expect((await snapshot(await serve((p) => html("Acme").replace("About", p)))).code).toBe(0);
+    expect((await snapshot(await serve((p) => (p === "/" ? html("Acme") : [302, "/"])))).code).toBe(0); fx.cleanup();
+    fx = tempRepo("entities", { ...ROUTER, "index.html": `<!-- <title>Old</title> -->${html("Bread &AMP; Butter")}` }); expect((await snapshot(await serve(() => html("Bread & Butter")))).code).toBe(0);
   }, 60_000);
 
   it("static HTML: finds out about short addresses even when folders fill the list, and sees a redirect to the sign-in page", async () => {

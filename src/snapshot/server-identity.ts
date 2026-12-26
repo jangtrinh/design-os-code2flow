@@ -41,10 +41,13 @@ export async function identifyServer(rootDir: string, graph: CanonicalFlowGraph,
   }
   const fixed = pages.flatMap((p, i) => (p.sampled ? [] : [{ url: p.url, status: answers[i]?.status }])); // a sample may name a record that is gone
   if (fixed.length > 1 && fixed.every((p) => p.status === 404)) return { byFileName, otherApp: `it answers 404 for ${fixed.map((p) => p.url).join(", ")}` };
-  const all = [{ url: "/", answer: home as Answer | null }, ...pages.map((p, i) => ({ url: p.url, answer: answers[i] }))];
-  const onePage = all.length > 1 && all.every(({ answer }) => answer?.status === 200 && answer.body === home.body);
-  if (onePage && graph.framework === "nextjs-app-router" && !home.body.includes("/_next/")) return { byFileName, otherApp: `it answers ${all.map((p) => p.url).join(", ")} with one and the same page, and Next.js did not make it` };
-  return { byFileName, otherApp: otherTitle(rootDir, graph, all, (url) => (url === "/" ? "index.html" : pages.find((p) => p.url === url)!.filePath)) };
+  const shown = [{ url: "/", filePath: "index.html", answer: home }, ...pages.map((p, i) => ({ url: p.url, filePath: p.filePath, answer: answers[i] }))].flatMap((p) => (p.answer?.status === 200 ? [{ ...p, body: p.answer.body }] : []));
+  const onePage = shown.length > 1 && shown.every((p) => p.body === shown[0].body);
+  if (graph.framework === "nextjs-app-router") return { byFileName, otherApp: onePage && !shown[0].body.includes("/_next/") ? `it answers ${shown.map((p) => p.url).join(", ")} with one and the same page, and Next.js did not make it` : undefined };
+  if (graph.framework === "static-html") return { byFileName, otherApp: otherTitle(rootDir, shown) };
+  // Only a server that sends one page everywhere sends index.html as it is; pages rendered on the server have their own titles.
+  const file = onePage ? ["index.html", "public/index.html"].find((f) => existsSync(join(rootDir, f))) : undefined;
+  return { byFileName, otherApp: file && otherTitle(rootDir, [{ ...shown[0], filePath: file }]) };
 }
 
 /**
@@ -53,22 +56,19 @@ export async function identifyServer(rootDir: string, graph: CanonicalFlowGraph,
  * without a session.
  */
 function pick<T extends { url: string; filePath: string; sampled: boolean }>(pages: T[]): T[] {
-  const seen: Record<string, number> = {};
+  const seen = new Map<string, number>();
   const rank = (p: T): number => (p.sampled ? 2 : 0) + (p.filePath.endsWith("index.html") ? 1 : 0);
-  return pages.map((page) => { const section = page.url.split("/")[1]; return { page, turn: (seen[section] = (seen[section] ?? 0) + 1) }; }).sort((a, b) => rank(a.page) - rank(b.page) || a.turn - b.turn).slice(0, PAGES_ASKED).map(({ page }) => page);
+  const ranked = pages.map((page) => { const key = `${rank(page)} ${page.url.split("/")[1]}`; const turn = (seen.get(key) ?? 0) + 1; seen.set(key, turn); return { page, turn }; });
+  return ranked.sort((a, b) => rank(a.page) - rank(b.page) || a.turn - b.turn).slice(0, PAGES_ASKED).map(({ page }) => page);
 }
 
-/** Set when no page carries the title its HTML file has. Next.js has no such file; a title filled in by a build proves nothing. */
-function otherTitle(rootDir: string, graph: CanonicalFlowGraph, pages: { url: string; answer: Answer | null }[], staticFile: (url: string) => string): string | undefined {
-  const spaFile = graph.framework === "react-router" ? ["index.html", "public/index.html"].find((f) => existsSync(join(rootDir, f))) : undefined;
-  const answered = pages.filter((p) => p.answer?.status === 200);
-  if (graph.framework === "react-router" && new Set(answered.map((p) => title(p.answer!.body))).size > 1) return undefined; // rendered on the server: every page has its own title
+/** Set when no page carries the title its HTML file has. A title filled in by a build proves nothing. */
+function otherTitle(rootDir: string, pages: { url: string; filePath: string; body: string }[]): string | undefined {
   let first: string | undefined;
-  for (const { url, answer } of answered) {
-    const file = graph.framework === "static-html" ? staticFile(url) : spaFile; if (!file || !answer) continue;
-    const expected = titleOf(rootDir, file); if (!expected || /[{<%$]/.test(expected)) continue;
-    const served = title(answer.body); if (served.includes(expected)) return undefined; // "Orders | Desk" is still "Desk"
-    first ??= `the page at ${url} ${served ? `is titled "${served}"` : "has no title"}, but ${file} says "${expected}"`;
+  for (const { url, filePath, body } of pages) {
+    const expected = titleOf(rootDir, filePath); if (!expected || /[{<%$]/.test(expected)) continue;
+    const served = title(body); if (served.includes(expected)) return undefined; // "Orders | Desk" is still "Desk"
+    first ??= `the page at ${url} ${served ? `is titled "${served}"` : "has no title"}, but ${filePath} says "${expected}"`;
   }
   return first;
 }
@@ -76,6 +76,6 @@ function titleOf(rootDir: string, file: string): string { try { return isInside(
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 function title(html: string): string {
   const raw = html.replace(/<!--[\s\S]*?-->/g, "").match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "";
-  const text = raw.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (whole, dec, hex, name) => (dec || hex ? String.fromCodePoint(Math.min(0x10ffff, dec ? Number(dec) : parseInt(hex, 16))) : ENTITIES[name] ?? whole));
+  const text = raw.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (whole, dec, hex, name) => (dec || hex ? String.fromCodePoint(Math.min(0x10ffff, dec ? Number(dec) : parseInt(hex, 16))) : ENTITIES[name.toLowerCase()] ?? whole));
   return text.replace(/\s+/g, " ").trim();
 }

@@ -13,7 +13,7 @@ All notable changes to `design-os-code2flow` are documented in this file.
 - `run` exits 2 when the scan or the snapshot could not do its work. Exit 1 means only that lint found something.
 - `lint --json`, `diff --json` and `paths --json` were cut at 64 KB when read through a pipe. The whole output is written before the command exits, and a reader that stops early (`| head`) is not an error.
 - The plugin manifests and the security policy name the version of the package, 0.4.1. They said 1.0.0, which was never published.
-- Static HTML: a page that is a link to a file outside the project is counted (`symlink-skipped`) and not read, as in the other adapters.
+- Static HTML: a page that is a link to a file outside the project is counted (`symlink-skipped`) and not read.
 - `snapshot` stops when another app is running at the URL, and keeps the earlier captures. Before, it saved pictures of that app and reported success.
 - `snapshot` counts a page that answers with an HTTP error as a failed capture. Before, a picture of the error page counted as captured.
 - `snapshot` opens static pages by file name when the server has no short addresses (`python3 -m http.server`). Before, every page but the first was a picture of the 404 page.
