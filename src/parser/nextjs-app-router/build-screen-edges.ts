@@ -5,7 +5,7 @@ import { resolveHrefExpression, type ResolvedHref } from "./resolve-href-express
 import type { RouteRegistry } from "./route-registry.js";
 import type { ScreenIndex } from "./screen-index.js";
 import { makeLocalOverlayScreen, makeStateScreen, splitStateQuery, stateScreenId } from "./state-screens.js";
-import { isLocalAssetHref } from "../asset-link.js";
+import { EXTERNAL_HREF, isLocalAssetHref } from "../asset-link.js";
 
 export interface EdgeBuildContext {
   rootDir: string;
@@ -18,7 +18,6 @@ export interface EdgeBuildContext {
   seq: { n: number };
 }
 
-const EXTERNAL = /^(https?:)?\/\/|^(mailto|tel):/;
 const PATTERN_BY_KIND: Record<NavCall["kind"], string> = {
   link: "link-href", anchor: "anchor-href", form: "form-action", "router-push": "router-push", redirect: "redirect",
   "not-found": "not-found-call", "prop-href": "prop-href", "open-overlay": "open-overlay",
@@ -97,7 +96,7 @@ function targetFor(c: ResolvedHref, sourceId: string, screen: ScreenNode, ctx: E
   if (href === "" || href.startsWith("#")) { bump(ctx.counters, call.file, "anchor-hash"); return null; }
   // `<SectionDivider from="brand" to="brand-cream" />`: a `to`/`href` prop whose value has no path shape is a token, not a link.
   if (call.kind === "prop-href" && !/[\/#?.:]/.test(href)) { bump(ctx.counters, call.file, "prop-value-not-a-path"); return null; }
-  if (EXTERNAL.test(href)) return { id: `external:${href}`, resolved: false, confidence: c.confidence };
+  if (EXTERNAL_HREF.test(href)) return { id: `external:${href}`, resolved: false, confidence: c.confidence };
   if (isLocalAssetHref(ctx.rootDir, href, call.file)) { bump(ctx.counters, call.file, "asset-link"); return null; }
   if (href.startsWith("${_}") && screen.dynamic && call.kind === "link") {
     const sameRouteHref = screen.id + href.slice("${_}".length);
@@ -107,6 +106,7 @@ function targetFor(c: ResolvedHref, sourceId: string, screen: ScreenNode, ctx: E
   }
   if (href.startsWith("${_}")) return { id: call.external ? `external:${call.exprText ?? href}` : `dynamic:${call.exprText ?? call.snippet.slice(0, 60)}`, resolved: false, confidence: "low" };
   const routeId = ctx.registry.resolve(href.replace(/\$\{_\}/g, "__dyn__"));
+  if (!routeId && ctx.registry.servesUnmapped(href.replace(/\$\{_\}/g, "__dyn__"))) { bump(ctx.counters, call.file, "link-to-unmapped-route"); return null; }
   if (!routeId) return { id: `missing:${href.split("?")[0]}`, resolved: false, confidence: c.confidence };
   // An unresolved `${}` that lands in a [param] segment is exactly what a dynamic route expects: not a real uncertainty.
   const pathPart = href.split("?")[0];

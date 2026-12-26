@@ -2,9 +2,7 @@ import { posix } from "node:path";
 import type { Counters, ScreenNode } from "../../schema/index.js";
 import type { RouteResolver } from "../adapter-types.js";
 import type { HtmlFile } from "./screen-edges.js";
-import { isLocalAssetHref } from "../asset-link.js";
-
-const externalHref = /^(https?:)?\/\/|^(mailto|tel):/;
+import { EXTERNAL_HREF, isLocalAssetHref } from "../asset-link.js";
 
 /** Resolves a literal HTML href to a route, State Screen, or external target. */
 export function targetForHtmlHref(
@@ -21,7 +19,7 @@ export function targetForHtmlHref(
     incrementCounter(counters, file.file, "anchor-hash");
     return null;
   }
-  if (externalHref.test(href)) {
+  if (EXTERNAL_HREF.test(href)) {
     incrementCounter(
       counters,
       file.file,
@@ -33,7 +31,7 @@ export function targetForHtmlHref(
     incrementCounter(counters, file.file, "asset-link");
     return null;
   }
-  const path = resolveHtmlHref(file.route, href);
+  const path = resolveHtmlHref(file.file, href);
   const route = resolver.resolve(path);
   if (!route) return `missing:${path.split(/[?#]/)[0]}`;
   const tab = path.match(/[?&]tab=([^&#]+)/);
@@ -53,10 +51,12 @@ export function targetForHtmlHref(
   return id;
 }
 
-function resolveHtmlHref(route: string, href: string): string {
+/** Relative links are relative to the file's folder: `docs/index.html` is the route `/docs`, but its `guide.html` is `/docs/guide`. */
+function resolveHtmlHref(file: string, link: string): string {
+  const href = link.startsWith("?") ? `/${file}${link}` : link;
   return (
     posix.normalize(
-      href.startsWith("/") ? href : posix.join(posix.dirname(route), href),
+      href.startsWith("/") ? href : posix.join(posix.dirname(`/${file}`), href),
     )
       .replace(/\.html(?=\?|#|$)/, "")
       .replace(/\/index(?=\?|#|$)/, "") || "/"

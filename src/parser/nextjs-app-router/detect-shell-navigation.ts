@@ -2,6 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import * as t from "@babel/types";
 import type { ActionEdge, Counters } from "../../schema/index.js";
+import { EXTERNAL_HREF, isLocalAssetHref } from "../asset-link.js";
 import { lineOf, parseSourceFile, snippetAt, traverseFile, type ParseCache, type ParsedFile } from "./parse-source-file.js";
 import type { RouteRegistry } from "./route-registry.js";
 
@@ -45,7 +46,10 @@ export function detectShellNavigation(rootDir: string, appDir: string, pages: Pa
     if (!parsed) { bump(counters, relative(rootDir, abs), "parse-error"); continue; }
     for (const link of literalHrefs(parsed)) {
       if (link.href === "" || link.href.startsWith("#")) { bump(counters, parsed.file, "shell-empty-href"); continue; }
-      const target = /^(https?:)?\/\//.test(link.href) ? `external:${link.href}` : registry.resolve(link.href) ?? `missing:${link.href.split("?")[0]}`;
+      if (isLocalAssetHref(rootDir, link.href, parsed.file)) { bump(counters, parsed.file, "asset-link"); continue; }
+      const external = EXTERNAL_HREF.test(link.href); const route = external ? null : registry.resolve(link.href);
+      if (!external && !route && registry.servesUnmapped(link.href)) { bump(counters, parsed.file, "link-to-unmapped-route"); continue; }
+      const target = external ? `external:${link.href}` : route ?? `missing:${link.href.split("?")[0]}`;
       if (seen.has(target)) { bump(counters, parsed.file, "merged-identical-edge"); continue; }
       seen.add(target);
       edges.push({ id: `shell${++seq}`, source: "shell", target, trigger: link.label ? `Nav: ${link.label}` : "Shell nav", confidence: "high", pattern: "shell-nav-literal", evidence: { file: parsed.file, line: link.line, snippet: link.snippet }, scope: "shell", resolved: !/^(external|missing):/.test(target), href: link.href });

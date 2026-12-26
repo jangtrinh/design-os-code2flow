@@ -1,12 +1,11 @@
-import type { CanonicalFlowGraph, RouteSamples } from "../schema/index.js";
+import { routePattern, type CanonicalFlowGraph, type RouteSamples } from "../schema/index.js";
 
 /** Screen id → concrete URL to open, or null when the route has no sample yet. */
 export type UrlMap = Record<string, string | null>;
 
-/** Matches a concrete path against a route id with [param] / [...rest] segments. */
+/** Matches a concrete path against a route id with [param] / [...rest] / [[...rest]] segments. */
 export function routeMatches(routeId: string, path: string): boolean {
-  const pattern = routeId.split("/").map((seg) => (/^\[\.\.\..+\]$/.test(seg) ? ".+" : /^\[.+\]$/.test(seg) ? "[^/]+" : seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).join("/");
-  return new RegExp(`^${pattern}$`).test(path.split("?")[0].split("#")[0]);
+  return routePattern(routeId).test(path.split("?")[0].split("#")[0]);
 }
 
 /**

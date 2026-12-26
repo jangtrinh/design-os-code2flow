@@ -67,7 +67,14 @@ export const staticHtmlAdapter: IngestorAdapter<StaticHtmlDetection> = {
     }
     for (const file of files)
       edges.push(
-        ...locationEdgesForHtmlFile(file, resolver, () => `e${++sequence}`),
+        ...locationEdgesForHtmlFile(
+          file,
+          rootDir,
+          resolver,
+          stateScreens,
+          counters,
+          () => `e${++sequence}`,
+        ),
       );
     return {
       graph: {
