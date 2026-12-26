@@ -40,7 +40,7 @@ Every screen with a URL is opened, allowed to settle (network idle, fonts and im
 
 Apps behind a login: run `npx code2flow login /path/to/repo --url …` once, sign in by hand in the window that opens, and the session is saved to `.code2flow/storage-state.json`; every later `snapshot` uses it automatically (and `export` prints a reminder that the captures may show real account data).
 
-Screenshots are stored as `.code2flow/shots/<hash-of-screen-id>.jpg`, so re-scanning after adding a route never mixes up images. When no screen at all can be captured (the server is down), `snapshot` fails and leaves the previous captures as they were. Pages larger than the capture cap (2200 × 10000) are captured up to the cap and counted as `capture-capped`.
+Screenshots are stored as `.code2flow/shots/<hash-of-screen-id>.jpg`, so re-scanning after adding a route never mixes up images. When no screen at all can be captured (the server is down) or another app is running on that port, `snapshot` fails and leaves the previous captures as they were. A page that answers with an HTTP error counts as a failed capture. Pages larger than the capture cap (2200 × 10000) are captured up to the cap and counted as `capture-capped`.
 
 ## 3. Serve
 

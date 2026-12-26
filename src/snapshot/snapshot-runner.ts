@@ -2,12 +2,15 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { isAbsolute, join, resolve } from "node:path";
 import { bump, type CanonicalFlowGraph, type Counters, type RouteSamples } from "../schema/index.js";
 import type { Code2FlowConfig } from "../schema/code2flow-config.js";
-import { captureContentFit, type CaptureResult } from "./capture-content-fit.js";
+import { captureContentFit, ErrorPage, type CaptureResult } from "./capture-content-fit.js";
 import { launchBrowser, resolvePlaywright, type PageLike } from "./playwright-runtime.js";
+import { identifyServer } from "./server-identity.js";
 import { shotFileKey, shotFiles } from "./shot-file-key.js";
 import { buildUrlMap, discoverSamplesFromAnchors, routeMatches } from "./url-map.js";
 
-export interface SnapshotOptions { serverUrl: string; storageState?: string; concurrency?: number; headless?: boolean; log?: (line: string) => void }
+export interface SnapshotOptions { serverUrl: string; storageState?: string; concurrency?: number; headless?: boolean; log?: (line: string) => void;
+  /** The caller started this server for the project, so it cannot be another app's. */
+  ownServer?: boolean }
 export interface SnapshotSummary { captured: number; skipped: string[]; discovered: string[]; loginRedirects: string[]; capped: string[]; outDir: string; authenticated: boolean }
 
 /** Written once per run next to the shots: what the captures were taken against. `export` warns when `authenticated`. */
@@ -38,10 +41,13 @@ export async function runSnapshot(rootDir: string, graph: CanonicalFlowGraph, sa
   const accessRoutes = graph.screens.filter((s) => s.kind === "route" && /sign-?in|log-?in|auth/i.test(s.id)).map((s) => s.id);
   const order = graph.screens.map((s) => s.id);
   const pw = resolvePlaywright(rootDir);
+  const base = opts.serverUrl.replace(/\/$/, ""); let byFileName = false;
   const browser = await launchBrowser(pw, opts.headless ?? true);
   try {
+    const ctx = await browser.newContext(ctxOpts); const identity = await identifyServer(rootDir, graph, samples, base, ctx, opts.concurrency ?? 4).finally(() => ctx.close()); byFileName = identity.byFileName;
+    if (identity.otherApp && !opts.ownServer) throw new Error(`${base} is not serving this app: ${identity.otherApp}. Check the port, or add the base path to the URL. Nothing was written; earlier captures are kept.`);
     const pass = async (): Promise<void> => {
-      const urlMap = buildUrlMap(graph, samples);
+      const urlMap = buildUrlMap(graph, samples, byFileName);
       const jobs = order.filter((id) => urlMap[id] && !done.has(id)).map((id) => [id, urlMap[id] as string, 0] as [string, string, number]);
       const n = Math.max(1, Math.min(opts.concurrency ?? 4, jobs.length));
       const workers = Array.from({ length: n }, async () => {
@@ -52,7 +58,7 @@ export async function runSnapshot(rootDir: string, graph: CanonicalFlowGraph, sa
             const [id, url, attempt] = jobs.shift()!;
             try {
               const screen = graph.screens.find((candidate) => candidate.id === id);
-              const r = await captureContentFit(page, opts.serverUrl.replace(/\/$/, ""), url, shotFiles(shotsDir, id), config.capture, screen?.hoverTriggerSelector);
+              const r = await captureContentFit(page, base, url, shotFiles(shotsDir, id), config.capture, screen);
               meta[id] = r; done.add(id);
               if (r.clippedAtCap) { capped.push(id); bump(counters, "snapshot", "capture-capped"); }
               const landed = graph.screens.find((s) => s.kind === "route" && routeMatches(s.id, r.finalPath))?.id;
@@ -60,7 +66,7 @@ export async function runSnapshot(rootDir: string, graph: CanonicalFlowGraph, sa
               if (landed && landed !== ownRoute && r.finalPath !== url.split("?")[0] && accessRoutes.includes(landed)) { loginRedirects.push(id); bump(counters, "snapshot", "login-redirect"); log(`  login redirect: ${id} landed on ${landed}`); }
             } catch (err) {
               // A dev server compiling a page on first hit routinely exceeds the navigation timeout: one retry at the end of the queue.
-              if (attempt === 0) { jobs.push([id, url, 1]); bump(counters, "snapshot", "capture-retried"); continue; }
+              if (attempt === 0 && !(err instanceof ErrorPage && err.status < 500)) { jobs.push([id, url, 1]); bump(counters, "snapshot", "capture-retried"); continue; }
               const reason = String((err as Error).message).split("\n")[0]; firstFailure ||= reason || "no reason given";
               bump(counters, "snapshot", "capture-failed"); log(`  capture failed ${id} ${url}: ${reason.slice(0, 120)}`); done.add(id);
             }
@@ -80,7 +86,7 @@ export async function runSnapshot(rootDir: string, graph: CanonicalFlowGraph, sa
   const stale = pruneStaleShots(shotsDir, graph); if (stale) log(`  removed ${stale} stale screenshot file(s) of screens no longer in the graph`);
   writeFileSync(join(outDir, "shots-meta.json"), JSON.stringify(Object.fromEntries(Object.entries(meta).map(([id, m]) => [id, { url: m.url, width: m.width, height: m.height, dialog: m.dialog, clippedAtCap: m.clippedAtCap || undefined }])), null, 1));
   writeFileSync(join(outDir, "titles.json"), JSON.stringify(Object.fromEntries(Object.entries(meta).map(([id, m]) => [id, m.titles])), null, 1));
-  writeFileSync(join(outDir, "url-map.json"), JSON.stringify(buildUrlMap(graph, samples), null, 1));
+  writeFileSync(join(outDir, "url-map.json"), JSON.stringify(buildUrlMap(graph, samples, byFileName), null, 1));
   writeFileSync(join(outDir, "route-samples.json"), JSON.stringify(samples, null, 2));
   writeFileSync(join(outDir, "graph.json"), JSON.stringify(graph, null, 2)); // counters updated
   const run: SnapshotRun = { at: new Date().toISOString(), serverUrl: opts.serverUrl, authenticated: !!storage, captured: Object.keys(meta).length };

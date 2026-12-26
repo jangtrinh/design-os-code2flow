@@ -11,11 +11,12 @@ export function routeMatches(routeId: string, path: string): boolean {
 /**
  * Builds the URL for every screen: static routes are their own id; dynamic routes take the first
  * sample; State Screens append their `?key=value` (or `#…` for local overlays, which are rendered by
- * the parent URL and need no query).
+ * the parent URL and need no query). `byFileName` opens static pages as `/about.html`, for a server without short addresses.
  */
-export function buildUrlMap(graph: CanonicalFlowGraph, samples: RouteSamples): UrlMap {
+export function buildUrlMap(graph: CanonicalFlowGraph, samples: RouteSamples, byFileName = false): UrlMap {
   const map: UrlMap = {};
-  const routeUrl = (routeId: string): string | null => (routeId.includes("[") ? samples.samples[routeId]?.[0] ?? null : routeId);
+  const file = (routeId: string): string => `/${graph.screens.find((s) => s.id === routeId)?.filePath}`;
+  const routeUrl = (routeId: string): string | null => (byFileName && routeId !== "/" ? file(routeId) : routeId.includes("[") ? samples.samples[routeId]?.[0] ?? null : routeId);
   for (const s of graph.screens) {
     if (s.kind === "route") { map[s.id] = routeUrl(s.id); continue; }
     const parent = s.parentScreenId ?? s.id.split(/[?#]/)[0];

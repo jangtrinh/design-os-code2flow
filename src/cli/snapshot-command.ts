@@ -3,7 +3,7 @@ import { loadConfig } from "../schema/code2flow-config.js";
 import { readGraph, runSnapshot, type SnapshotSummary } from "../snapshot/snapshot-runner.js";
 
 /** `code2flow snapshot <repo> --url http://127.0.0.1:PORT [--storage-state file] [--concurrency 4] [--headed]`. A saved `code2flow login` session is used automatically. */
-export async function snapshotCommand(repoArg: string, flags: Record<string, string | true>, log: (line: string) => void = console.log): Promise<SnapshotSummary> {
+export async function snapshotCommand(repoArg: string, flags: Record<string, string | true>, log: (line: string) => void = console.log, ownServer = false): Promise<SnapshotSummary> {
   const rootDir = resolve(repoArg);
   const config = loadConfig(rootDir);
   const serverUrl = typeof flags.url === "string" ? flags.url : config.serverUrl;
@@ -15,5 +15,6 @@ export async function snapshotCommand(repoArg: string, flags: Record<string, str
     concurrency: typeof flags.concurrency === "string" ? Number(flags.concurrency) : undefined,
     headless: flags.headed !== true,
     log,
+    ownServer,
   });
 }

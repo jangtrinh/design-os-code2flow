@@ -6,9 +6,10 @@ export interface PlaywrightLike {
   chromium: { launch(opts: { channel?: string; headless: boolean }): Promise<BrowserLike> };
 }
 export interface BrowserLike { newContext(opts: Record<string, unknown>): Promise<ContextLike>; close(): Promise<void> }
-export interface ContextLike { newPage(): Promise<PageLike>; close(): Promise<void> }
+/** `request` shares the session of the context and does not follow redirects unless asked. */
+export interface ContextLike { newPage(): Promise<PageLike>; close(): Promise<void>; request: { get(url: string, opts: Record<string, unknown>): Promise<{ status(): number; text(): Promise<string> }> } }
 export interface PageLike {
-  goto(url: string, opts: Record<string, unknown>): Promise<unknown>;
+  goto(url: string, opts: Record<string, unknown>): Promise<{ status(): number } | null>;
   waitForLoadState(state: string, opts?: Record<string, unknown>): Promise<void>;
   waitForTimeout(ms: number): Promise<void>;
   hover(selector: string, opts?: Record<string, unknown>): Promise<void>;
