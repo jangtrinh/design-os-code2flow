@@ -2,7 +2,7 @@ import type { ActionEdge, Confidence, Counters, ScreenNode } from "../../schema/
 import * as t from "@babel/types";
 import type { NavCall } from "./extract-navigation-calls.js";
 import { resolveHrefExpression, type ResolvedHref } from "./resolve-href-expression.js";
-import type { RouteRegistry } from "./route-registry.js";
+import { UNKNOWN_SEGMENT, type RouteRegistry } from "./route-registry.js";
 import type { ScreenIndex } from "./screen-index.js";
 import { makeLocalOverlayScreen, makeStateScreen, splitStateQuery, stateScreenId } from "./state-screens.js";
 import { EXTERNAL_HREF, isLocalAssetHref } from "../asset-link.js";
@@ -105,8 +105,9 @@ function targetFor(c: ResolvedHref, sourceId: string, screen: ScreenNode, ctx: E
     if (href === "${_}") return { id: screen.id, resolved: true, confidence: "medium" };
   }
   if (href.startsWith("${_}")) return { id: call.external ? `external:${call.exprText ?? href}` : `dynamic:${call.exprText ?? call.snippet.slice(0, 60)}`, resolved: false, confidence: "low" };
-  const routeId = ctx.registry.resolve(href.replace(/\$\{_\}/g, "__dyn__"));
-  if (!routeId && ctx.registry.servesUnmapped(href.replace(/\$\{_\}/g, "__dyn__"))) { bump(ctx.counters, call.file, "link-to-unmapped-route"); return null; }
+  const path = href.replace(/\$\{_\}/g, UNKNOWN_SEGMENT);
+  const routeId = ctx.registry.resolve(path);
+  if (!routeId && ctx.registry.servesUnmapped(path)) { bump(ctx.counters, call.file, "link-to-unmapped-route"); return null; }
   if (!routeId) return { id: `missing:${href.split("?")[0]}`, resolved: false, confidence: c.confidence };
   // An unresolved `${}` that lands in a [param] segment is exactly what a dynamic route expects: not a real uncertainty.
   const pathPart = href.split("?")[0];

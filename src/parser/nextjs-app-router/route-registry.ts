@@ -33,9 +33,13 @@ export interface RouteRegistry {
 /** Leading `[locale]` / `[lang]` segment of a route id. */
 const LOCALE_SEGMENT = /^\/\[(locale|lang|language)\]/;
 
+/** Stands in a path for a `${…}` whose value is only known at runtime. */
+export const UNKNOWN_SEGMENT = "__dyn__";
+
 /** `/about` is `/[locale]/about`, not `/[locale]` with locale "about", when the app declares its locales. */
 export function localeFits(routeId: string, path: string, locales: string[]): boolean {
-  return !LOCALE_SEGMENT.test(routeId) || !locales.length || locales.includes(path.split("/")[1] ?? "");
+  const first = path.split("/")[1] ?? "";
+  return !LOCALE_SEGMENT.test(routeId) || !locales.length || locales.includes(first) || first === UNKNOWN_SEGMENT;
 }
 
 /** `/[locale]/about` → `/about`, the way next-intl apps link to it; null for a route without a locale segment. */

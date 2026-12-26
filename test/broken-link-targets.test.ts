@@ -62,6 +62,18 @@ describe("broken-link (seam: lint findings and exit code)", () => {
     });
     expect((await brokenLinks(fx.dir)).links).toEqual(['/[locale]/about "Link: x" links to /deleted, which is not a route (app/[locale]/about/page.tsx:1)']);
   });
+  it("accepts a link that starts with the current locale variable", async () => {
+    fx = tempRepo("locale-variable", {
+      "package.json": '{"dependencies":{"next":"15"}}', "src/i18n/routing.ts": 'export const routing = { locales: ["en", "vi"], defaultLocale: "en" };',
+      "src/app/[locale]/about/page.tsx": PAGE, "src/app/[locale]/docs/page.mdx": "# Docs",
+      "src/app/[locale]/page.tsx": "export default function Home({ locale }) { return <p><a href={`/${locale}/about`}>a</a><a href={`/${locale}/docs`}>d</a><a href={`/${locale}/gone`}>g</a></p> }",
+    });
+    expect((await brokenLinks(fx.dir)).links).toEqual(['/[locale] "Link: g" links to /${_}/gone, which is not a route (src/app/[locale]/page.tsx:1)']);
+  });
+  it("still reads a labelled menu entry that carries an icon or a second path", async () => {
+    fx = tempRepo("tuple-icon", { "package.json": '{"dependencies":{"next":"15"}}', "app/page.tsx": PAGE, "app/layout.tsx": 'const NAV = [["Products", "/products", "/icons/box.svg"]];\nexport default function Layout({ children }) { return <html><body>{children}</body></html> }' });
+    expect((await brokenLinks(fx.dir)).links).toEqual(['shell "Nav: Products" links to /products, which is not a route (app/layout.tsx:1)']);
+  });
   it("does not read a plain list of paths or a token in a layout as menu links", async () => {
     fx = tempRepo("not-nav", {
       "package.json": '{"dependencies":{"next":"15"}}', "app/page.tsx": PAGE, "app/manifest.json": "{}",

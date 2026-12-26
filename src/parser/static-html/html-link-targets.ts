@@ -23,7 +23,7 @@ export function targetForHtmlHref(
     incrementCounter(
       counters,
       file.file,
-      href.startsWith("mailto:") ? "mailto-link" : "external-link",
+      /^mailto:/i.test(href) ? "mailto-link" : "external-link",
     );
     return `external:${href}`;
   }

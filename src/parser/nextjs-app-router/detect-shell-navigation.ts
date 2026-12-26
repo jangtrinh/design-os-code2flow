@@ -154,7 +154,7 @@ function literalHrefs(parsed: ParsedFile): LiteralHref[] {
       const paths = strings.filter((e) => /^(\/|https?:\/\/)/.test(e.value)); if (!paths.length) return;
       const [href] = paths;
       const label = strings.find((e) => e !== href);
-      out.push({ href: href.value, label: label?.value, line: lineOf(href), snippet: snippetAt(parsed, href), pathList: paths.length > 1 });
+      out.push({ href: href.value, label: label?.value, line: lineOf(href), snippet: snippetAt(parsed, href), pathList: paths.length === strings.length });
     },
   });
   return out;
