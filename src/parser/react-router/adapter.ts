@@ -13,6 +13,7 @@ export interface DetectedReactRouter { files: string[] }
 export const reactRouterAdapter: IngestorAdapter<DetectedReactRouter> = {
   id: "react-router",
   label: "React Router",
+  routeSource: "<Route path> elements and createBrowserRouter([...]) objects with literal paths (hash routers, useRoutes and app/routes.ts are not read)",
   detect(rootDir) {
     const packagePath = join(rootDir, "package.json");
     if (!existsSync(packagePath)) return null;

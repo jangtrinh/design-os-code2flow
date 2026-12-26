@@ -47,6 +47,7 @@ async function ingestNextApp(rootDir: string, detected: DetectedFramework): Prom
 export const nextjsAppRouterAdapter: IngestorAdapter<DetectedFramework> = {
   id: "nextjs-app-router",
   label: "Next.js App Router",
+  routeSource: "page.tsx, page.jsx, page.ts or page.js files under app/ or src/app/ (Pages Router and MDX pages are not read)",
   detect: detectFramework,
   ingest: ingestNextApp,
 };

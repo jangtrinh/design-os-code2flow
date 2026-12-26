@@ -23,6 +23,7 @@ export interface StaticHtmlDetection {
 export const staticHtmlAdapter: IngestorAdapter<StaticHtmlDetection> = {
   id: "static-html",
   label: "Static HTML",
+  routeSource: ".html files",
   detect(rootDir) {
     if (hasPackageManifest(rootDir)) return null;
     const files = htmlPaths(rootDir);
