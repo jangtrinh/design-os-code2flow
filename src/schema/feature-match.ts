@@ -28,3 +28,14 @@ export function featureIdFor(routeId: string, features: { id: string; match: str
   for (const f of features) if (f.match.some((p) => globMatch(p, routeId))) return f.id;
   return routeTopSegment(routeId) || fallback;
 }
+
+/** Route id → pattern for concrete paths: `[x]` is one segment, `[...x]` one or more, `[[...x]]` any number including none. */
+export function routePattern(routeId: string): RegExp {
+  const body = routeId.split("/").slice(1).map((seg, i) => {
+    if (/^\[\[\.\.\..+\]\]$/.test(seg)) return i === 0 ? "/.*" : "(?:/.+)?";
+    if (/^\[\.\.\..+\]$/.test(seg)) return "/.+";
+    if (/^\[.+\]$/.test(seg)) return "/[^/]+";
+    return "/" + seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  });
+  return new RegExp(`^${body.join("")}$`);
+}

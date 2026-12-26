@@ -17,6 +17,8 @@ export interface IngestResult { graph: CanonicalFlowGraph; resolver: RouteResolv
 export interface IngestorAdapter<D = unknown> {
   id: string;
   label: string;
+  /** Where this adapter finds routes, in words: shown when it recognises the project but reads no route from it. */
+  routeSource: string;
   detect(rootDir: string): D | null;
   ingest(rootDir: string, detected: D): Promise<IngestResult>;
 }

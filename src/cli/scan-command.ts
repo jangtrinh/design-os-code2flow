@@ -12,6 +12,8 @@ export async function scanCommand(repoArg: string, log: (line: string) => void =
   const rootDir = resolve(repoArg);
   const config = loadConfig(rootDir);
   const { graph, resolver, adapter } = await ingestDetailed(rootDir);
+  // An empty graph would pass every later gate (lint: 0 findings, exit 0): say what was looked for instead.
+  if (!graph.screens.some((s) => s.kind === "route")) throw new Error(`${adapter.label} project, but no routes found in ${rootDir}. This adapter reads ${adapter.routeSource}.`);
   const samples = collectRouteSamples(graph, resolver, config, graph.counters);
   const outDir = join(rootDir, ".code2flow");
   mkdirSync(outDir, { recursive: true });

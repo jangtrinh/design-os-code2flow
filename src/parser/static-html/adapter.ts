@@ -23,6 +23,7 @@ export interface StaticHtmlDetection {
 export const staticHtmlAdapter: IngestorAdapter<StaticHtmlDetection> = {
   id: "static-html",
   label: "Static HTML",
+  routeSource: ".html files",
   detect(rootDir) {
     if (hasPackageManifest(rootDir)) return null;
     const files = htmlPaths(rootDir);
@@ -67,7 +68,14 @@ export const staticHtmlAdapter: IngestorAdapter<StaticHtmlDetection> = {
     }
     for (const file of files)
       edges.push(
-        ...locationEdgesForHtmlFile(file, resolver, () => `e${++sequence}`),
+        ...locationEdgesForHtmlFile(
+          file,
+          rootDir,
+          resolver,
+          stateScreens,
+          counters,
+          () => `e${++sequence}`,
+        ),
       );
     return {
       graph: {
