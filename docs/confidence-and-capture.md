@@ -28,7 +28,7 @@ Shell navigation is sourced from (a) any component rendered by ≥50% of Route S
 
 ## Nothing vanishes silently
 
-Anything the parser saw but did not emit is a per-file counter in `graph.json`: `normalizations` (redirect to the same route), `anchor-hash`, `unresolved-expression`, `candidate-breadth-limit`, `merged-identical-edge`, `merged-prop-href-duplicate`, `setter-without-overlay`, `hover-trigger-unresolved`, `asset-link`, `link-to-unmapped-route`, `path-list-not-a-link`, `needs-sample`, and from capture: `capture-failed`, `no-url`, `login-redirect`, `capture-capped`. A re-`scan` keeps the last snapshot's counters (its shots still exist). `code2flow lint` turns the ones a person should act on into findings.
+Anything the parser saw but did not emit is a per-file counter in `graph.json`: `normalizations` (redirect to the same route), `anchor-hash`, `unresolved-expression`, `candidate-breadth-limit`, `merged-identical-edge`, `merged-prop-href-duplicate`, `setter-without-overlay`, `hover-trigger-unresolved`, `asset-link`, `link-to-unmapped-route`, `path-list-not-a-link`, `needs-sample`, `symlink-skipped`, and from capture: `capture-failed`, `no-url`, `login-redirect`, `capture-capped`. A re-`scan` keeps the last snapshot's counters (its shots still exist). `code2flow lint` turns the ones a person should act on into findings.
 
 ## Capture policy (ADR-0007)
 
@@ -37,6 +37,9 @@ Anything the parser saw but did not emit is a per-file counter in `graph.json`: 
 - For a Hover State Screen, capture opens the parent route, calls `page.hover()` with the State Screen's stored trigger selector, and waits for a visible tooltip, menu, or open-state overlay before measuring and shooting. A missing selector is counted by parsing and is never guessed at capture time.
 - JPEG quality 65 (≈ 60–160 KB per screen), stored as `shots/<sha1(id)[0:16]>.jpg` so the pairing screen ↔ image survives any re-scan. State Screens also get a crop of their `[role=dialog]`.
 - A page that needs more than the cap is captured up to the cap, counted (`capture-capped`) and flagged in `shots-meta.json` (`clippedAtCap`).
+- Before the first shot, a few known pages are asked for. When their answers contradict the source (404 for every fixed address, one and the same page at every address of a Next.js project, or no page carrying the title its HTML file has), the server is running another app: the run stops, writes nothing and keeps the earlier captures. `run` skips this check for a server it started itself.
+- A page that answers with an HTTP error (400 and up) is a failed capture and no picture of it is kept. A screen named after the status (`/404`) and the page for every unknown address (`/[...rest]`) answer 404 by design and are captured.
+- Static pages are opened by file name (`/about.html`) when the server has no short addresses.
 - Titles are read from the page: `h1` inside `<main>`, the dialog's `aria-labelledby` or first heading, the selected tab.
 - Frames on the canvas are the capture at ⅓ (height capped at 900 with a "continues N px tall" chip); dialog crops at ½. The drawer and lightbox show the capture at full size.
 

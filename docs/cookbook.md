@@ -6,15 +6,15 @@ Copy-paste recipes for **DESIGN:OS Code2Flow** (`skills/design-os-code2flow/SKIL
 
 ## 1. Generate & Scaffold
 
-> "Scan this Next.js App Router repository with code2flow, generate the Mermaid user-flow diagram, and list all high-severity UX gaps."
+> "Scan this Next.js App Router repository with code2flow, then list every lint error and warning with its evidence."
 
 ## 2. Audit & Verify
 
-> "Audit our SwiftUI navigation stack for dead-end screens, missing loading/error states, and unguarded destructive actions."
+> "Run code2flow lint on this React Router app. Explain each broken link and orphan screen, and say which ones are real."
 
 ## 3. Export & Automate
 
-> "Export a JSON + Markdown user-flow topology report for our PR review gate."
+> "Add a CI step that runs code2flow scan and code2flow lint --fail-on error, and attach the output of code2flow lint --json to the pull request."
 
 ---
 
@@ -27,6 +27,7 @@ python3 scripts/self_check.py
 # Run primary domain verification / workflow
 npm test
 
-# Run primary CLI command
-node bin/code2flow.mjs audit .
+# Scan a project and lint the result (after npm run build)
+node dist/cli/index.js scan path/to/repo
+node dist/cli/index.js lint path/to/repo
 ```

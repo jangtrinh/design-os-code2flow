@@ -4,7 +4,7 @@
 # jekyll-seo-tag emits <title>, <meta name="description">, Open Graph and JSON-LD;
 # jekyll-sitemap emits sitemap.xml for Google Search Console.
 title: design-os-code2flow
-description: Local-first CLI and programmatic SDK that statically analyzes Next.js, React Router, TanStack, Expo, SwiftUI, Flutter, and Jetpack Compose into Mermaid flows and UX gap reports.
+description: Local CLI that reads Next.js App Router, React Router and static HTML projects and maps their screens and the transitions between them, with screenshots, source evidence and a flow lint.
 url: https://jangtrinh.github.io
 baseurl: /design-os-code2flow
 lang: en
@@ -12,10 +12,10 @@ repository: jangtrinh/design-os-code2flow
 repository_url: https://github.com/jangtrinh/design-os-code2flow
 wordmark: DESIGN:OS
 wordmark_url: https://jangtrinh.github.io/design-os/
-eyebrow: DESIGN:OS · AST Audit          # short product family label, e.g. design:os
+eyebrow: DESIGN:OS · User-flow map          # short product family label, e.g. design:os
 logo: /images/cover.png          # a real capture under docs/images/
 nav:                        # one entry per Markdown page under docs/, in reading order
-  - { title: Deep dive, url: /deep-dive.html }
+  - { title: User guide, url: /user-guide.html }
 footer:
   - { title: GitHub, url: https://github.com/jangtrinh/design-os-code2flow }
   - { title: PolyForm Shield 1.0.0, url: https://github.com/jangtrinh/design-os-code2flow/blob/main/LICENSE }

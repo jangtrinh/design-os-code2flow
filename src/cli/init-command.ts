@@ -10,9 +10,9 @@ const AGENT_SECTION = `## Code2Flow
 
 Code2Flow maps an App Router codebase into a local user-flow canvas.
 
-- \`npx code2flow run .\`
-- \`npx code2flow serve .\`
-- \`npx code2flow paths . --from A --to B\`
+- \`npx design-os-code2flow run .\`
+- \`npx design-os-code2flow serve .\`
+- \`npx design-os-code2flow paths . --from A --to B\`
 - screen ids are App Router route ids
 - \`code2flow.stories.json\` v3 = steps with via, captions, presenter notes; names + locales for the audience
 - Play → Stage presents a story step at audience scale: the live app when \`serve\` runs it on loopback, the capture otherwise

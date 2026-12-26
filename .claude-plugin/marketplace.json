@@ -1,7 +1,7 @@
 {
   "name": "design-os-code2flow",
   "metadata": {
-    "description": "Local-first AST codebase-to-user-flow mapper and 11-heuristic UX gap auditor across 7 frontend and mobile frameworks."
+    "description": "Local CLI that maps the screens and user flows of Next.js App Router, React Router and static HTML projects, with a flow lint."
   },
   "owner": {
     "name": "Jang Trinh"

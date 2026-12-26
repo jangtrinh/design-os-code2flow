@@ -1,19 +1,24 @@
 # design-os-code2flow
 
-> Local-first CLI and programmatic SDK that statically analyzes Next.js, React Router, TanStack, Expo, SwiftUI, Flutter, and Jetpack Compose into Mermaid flows and UX gap reports.
+> Local CLI that reads Next.js App Router, React Router and static HTML projects and maps their screens and the transitions between them, with screenshots, source evidence and a flow lint.
 
-Turn any frontend or mobile codebase into a complete user-flow map and 11-heuristic UX audit.
+Turn a web codebase into a user-flow map with source evidence for every transition. Three adapters: Next.js App Router, React Router and static HTML. Other frameworks are not read yet.
 
 ## Documentation
 
 - [Overview](https://jangtrinh.github.io/design-os-code2flow/): Main project overview, features, and evidence.
 - [Repository](https://github.com/jangtrinh/design-os-code2flow): GitHub repository, source code, and release tags.
+- [Getting started](https://jangtrinh.github.io/design-os-code2flow/getting-started.html): every step from the first scan to CI.
+- [Adapters](https://jangtrinh.github.io/design-os-code2flow/adapters.html): what each adapter reads and what it misses.
+- [Configuration](https://jangtrinh.github.io/design-os-code2flow/config-reference.html): `code2flow.config.json` and the story manifest.
 
 ## Core Features & Architecture
 
-- **Primary Interface**: CLI and programmatic API.
-- **Verification Gates**: Rigorous automated checks with reproducible evidence.
-- **Deterministic Workflows**: Predictable outputs and contract enforcement.
+- **Install**: `npm i -g design-os-code2flow`, then `code2flow <command>`; or `npx design-os-code2flow <command>`. Node.js 20 or later, Google Chrome for screenshots.
+- **Commands**: `scan`, `init`, `run`, `paths`, `snapshot`, `login`, `serve`, `export`, `render`, `stories`, `lint`, `diff`.
+- **Lint rules**: `orphan-screen`, `dead-end`, `not-captured`, `broken-link`, `low-confidence`, `needs-sample`, `login-gated`, `capture-failed`.
+- **Output**: `.code2flow/graph.json` in the target repo. Every transition carries its source file and line and a confidence tier.
+- **Exit codes**: `lint` returns 1 when it finds an error, 2 for a usage error. `run` returns 2 when it could not do its work.
 
 ## DESIGN:OS Ecosystem
 
@@ -28,5 +33,5 @@ Turn any frontend or mobile codebase into a complete user-flow map and 11-heuris
 - [Agent Teacher](https://jangtrinh.github.io/design-os-pedagogy/): Evidence-graded pedagogy library and curriculum tree runtime.
 - [Origami CAD](https://jangtrinh.github.io/design-os-origami/): Parametric packaging dielines, spot-color PDFs & 3D fold previews.
 - [Voice UX & AI Agent Architecture](https://jangtrinh.github.io/design-os-voice-ux/): Full-duplex barge-in FSMs & sub-500ms voice specs.
-- [Code2Flow](https://jangtrinh.github.io/design-os-code2flow/): Local-first codebase-to-user-flow audit CLI across 7 UI frameworks.
+- [Code2Flow](https://jangtrinh.github.io/design-os-code2flow/): Local CLI that maps the user flows of a web codebase.
 - [Generative UI](https://jangtrinh.github.io/design-os-generative-ui/): Streaming interactive visual runtime with morphdom & WebGL.

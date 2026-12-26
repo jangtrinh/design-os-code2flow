@@ -42,7 +42,7 @@ export async function runCommand(repoArg: string, viewerDir: string, flags: Reco
     const scan = await orAbort(scanCommand(rootDir, quiet));
     try { loadManifest(rootDir); } catch (error) { throw new RunAbort((error as Error).message); }
     const loginLine = await ensureLoginForRun(rootDir, serverUrl, config.login, flags.relogin === true); if (loginLine) log(loginLine);
-    const snapshot = await orAbort(snapshotCommand(rootDir, { ...flags, url: serverUrl }, quiet));
+    const snapshot = await orAbort(snapshotCommand(rootDir, { ...flags, url: serverUrl }, quiet, !!started));
     let validate: { errors: number; warnings: number } | null = null;
     if (existsSync(join(rootDir, MANIFEST_FILE))) {
       const result = validateStoriesFromDisk(rootDir, quiet); validate = result.totals;

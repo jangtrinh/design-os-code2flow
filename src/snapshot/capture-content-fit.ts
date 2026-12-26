@@ -1,4 +1,5 @@
 import type { CaptureConfig } from "../schema/code2flow-config.js";
+import type { ScreenNode } from "../schema/index.js";
 import type { PageLike } from "./playwright-runtime.js";
 
 export interface CaptureResult {
@@ -78,16 +79,30 @@ async function settle(page: PageLike, quick = false): Promise<void> {
   if (!quick) await page.evaluate<number>(SCROLL_SWEEP_JS); // content mounted late may itself be lazy
 }
 
+/** The server answered, but with an error page: a picture of it is not a picture of the screen. */
+export class ErrorPage extends Error {
+  constructor(readonly status: number) { super(`HTTP ${status}${status === 401 || status === 403 ? "; if this page needs a session, run `code2flow login` first" : ""}`); }
+}
+/** `/404`, and the page for every unknown address (`/[...rest]`, `/[locale]/[...rest]`), answer 404 by design. */
+function refuseErrorPage(status: number, screenId = ""): void {
+  const route = screenId.split(/[?#]/)[0];
+  const byDesign = route.split("/").pop() === String(status) || (status === 404 && /^(\/\[[\w-]+\])*\/\[\.\.\.[\w-]+\]$/.test(route));
+  if (status >= 400 && !byDesign) throw new ErrorPage(status);
+}
+/** Status of the document on screen now: a script may have moved on from the one that was opened. 0 when the browser does not tell. */
+const DOCUMENT_STATUS_JS = `performance.getEntriesByType("navigation")[0]?.responseStatus ?? 0`;
+
 /**
  * Opens one URL, grows the viewport in both axes until nothing is clipped (bounded by caps),
  * screenshots the page (JPEG) and the `[role=dialog]` element when present, and reads real titles.
  */
-export async function captureContentFit(page: PageLike, base: string, url: string, out: { full: string; dialog: string }, cfg: CaptureConfig, hoverTriggerSelector?: string): Promise<CaptureResult> {
+export async function captureContentFit(page: PageLike, base: string, url: string, out: { full: string; dialog: string }, cfg: CaptureConfig, screen?: ScreenNode): Promise<CaptureResult> {
   await page.setViewportSize({ width: cfg.baseWidth, height: cfg.baseHeight });
-  await page.goto(base + url, { waitUntil: "load", timeout: 60000 });
+  refuseErrorPage((await page.goto(base + url, { waitUntil: "load", timeout: 60000 }))?.status() ?? 0, screen?.id);
   await settle(page);
-  if (hoverTriggerSelector) {
-    await page.hover(hoverTriggerSelector, { timeout: 5_000 });
+  refuseErrorPage(await page.evaluate<number>(DOCUMENT_STATUS_JS), screen?.id);
+  if (screen?.hoverTriggerSelector) {
+    await page.hover(screen.hoverTriggerSelector, { timeout: 5_000 });
     await page.waitForSelector('[role="tooltip"], [role="menu"], [data-state="open"]', { state: "visible", timeout: 5_000 });
   }
   let vw = cfg.baseWidth, vh = cfg.baseHeight, clippedAtCap = false;
