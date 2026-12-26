@@ -1,0 +1,90 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { ingest } from "../src/parser/ingest.js";
+import type { CanonicalFlowGraph } from "../src/schema/index.js";
+import { tempRepo } from "./helpers/temp-repo.js";
+
+let fx: ReturnType<typeof tempRepo> | undefined;
+afterEach(() => { fx?.cleanup(); fx = undefined; });
+const scan = async (files: Record<string, string>): Promise<CanonicalFlowGraph> => { fx = tempRepo("rr-tree", { "package.json": '{"dependencies":{"react-router-dom":"6"}}', ...files }); return ingest(fx.dir); };
+const ids = (g: CanonicalFlowGraph): string[] => g.screens.map((s) => s.id);
+const links = (g: CanonicalFlowGraph): string[] => g.edges.map((e) => `${e.source} -> ${e.target}`).sort();
+const counted = (g: CanonicalFlowGraph, name: string): number => Object.values(g.counters).reduce((n, c) => n + (c[name] ?? 0), 0);
+
+describe("React Router route tree", () => {
+  it("joins every ancestor path of a nested <Route>, through pathless layouts", async () => {
+    const g = await scan({ "src/app.tsx": `
+      function Home() { return <Link to="/app/settings/billing">Billing</Link> }
+      export const App = () => <Routes><Route path="/" element={<Home />} /><Route path="/app"><Route element={<Guard />}><Route path="settings"><Route path="billing" element={<p />} /></Route></Route></Route></Routes>;` });
+    expect(ids(g)).toEqual(["/", "/app", "/app/settings", "/app/settings/billing"]); expect(links(g)).toEqual(["/ -> /app/settings/billing"]);
+  });
+  it("gives the index route's component the parent path", async () => {
+    const g = await scan({ "src/app.tsx": `
+      function Shell() { return <Outlet /> }
+      function Home() { return <Link to="/users">Users</Link> }
+      function Users() { return <Link to="/">Home</Link> }
+      export const App = () => <Routes><Route path="/" element={<Shell />}><Route index element={<Home />} /><Route path="users"><Route index element={<Users />} /></Route></Route></Routes>;` });
+    expect(ids(g)).toEqual(["/", "/users"]); expect(links(g)).toEqual(["/ -> /users", "/users -> /"]); expect(counted(g, "navigation-without-route")).toBe(0);
+  });
+  it("reads routes kept in a constant, in the same file or imported, and counts what is not literal", async () => {
+    const g = await scan({
+      "src/router.tsx": 'import { routes } from "./routes";\nexport const router = createBrowserRouter(routes);',
+      "src/routes.tsx": `
+        function Home() { return <Link to="/about">About</Link> }
+        const about = [{ path: "team", element: <p /> }];
+        export const routes = [{ path: "/", Component: Home }, { path: "/about", children: about }, { path: "/x", children: makeRoutes() }] satisfies RouteObject[];`,
+    });
+    expect(ids(g)).toEqual(["/", "/about", "/about/team", "/x"]); expect(links(g)).toEqual(["/ -> /about"]); expect(counted(g, "routes-not-literal")).toBe(1);
+  });
+  it("counts a <Route> whose path is computed", async () => {
+    const g = await scan({ "src/app.tsx": "export const App = () => <Routes><Route path=\"/\" element={<p />} /><Route path={`/${ID}`} element={<p />} /></Routes>;" });
+    expect(ids(g)).toEqual(["/"]); expect(counted(g, "routes-not-literal")).toBe(1);
+  });
+  it("finds the page inside Suspense and guard wrappers", async () => {
+    const g = await scan({ "src/app.tsx": `
+      function Mail() { return <Link to="/">Home</Link> }
+      export const App = () => <Routes><Route path="/" element={<p />} /><Route path="/mail" element={<RequireAuth><Suspense fallback={null}><Mail /></Suspense></RequireAuth>} /></Routes>;` });
+    expect(links(g)).toEqual(["/mail -> /"]);
+  });
+  it("leaves test and story files out of the map", async () => {
+    const g = await scan({
+      "src/app.tsx": 'export const App = () => <Routes><Route path="/" element={<p />} /></Routes>;',
+      "src/sheet.test.tsx": 'render(<Routes><Route path="/items/:id" element={<Link to="/elsewhere">x</Link>} /></Routes>);',
+      "src/sheet.stories.tsx": 'export const S = () => <Routes><Route path="/story" element={<p />} /></Routes>;',
+    });
+    expect(ids(g)).toEqual(["/"]); expect(g.edges).toEqual([]);
+  });
+  it("resolves a relative link against its route, `..` against the parent route, and never reports an unprovable `..` as broken", async () => {
+    const g = await scan({ "src/app.tsx": `
+      function Users() { return <><Link to="new">New</Link><Link to="gone">Gone</Link></> }
+      function Edit() { return <><Link to="..">Back</Link><Link to="../../nowhere">Up</Link></> }
+      function Team() { return <><Link to="..">Up a route</Link><Link to=".." relative="path">Up a folder</Link></> }
+      export const App = () => <Routes><Route path="/" element={<p />} /><Route path="/users"><Route index element={<Users />} /><Route path="new" element={<Edit />} /></Route><Route path="/about" element={<p />} /><Route path="/about/team" element={<Team />} /></Routes>;` });
+    expect(links(g)).toEqual(["/about/team -> /", "/about/team -> /about", "/users -> /users/new", "/users -> missing:/users/gone", "/users/new -> /users"]); expect(counted(g, "unresolved-to")).toBe(1);
+  });
+  it("gives a link written in a route's element to that route, however deep the route sits", async () => {
+    const g = await scan({
+      "src/app.tsx": 'export const App = () => <Routes><Route path="/app"><Route path="old" element={<Navigate to="/app/new" />} /><Route path="new" element={<p />} /></Route></Routes>;',
+      "src/router.tsx": 'export const router = createBrowserRouter([{ path: "/admin", children: [{ path: "old", element: <Navigate to="/admin" /> }] }]);',
+    });
+    expect(links(g)).toEqual(["/admin/old -> /admin", "/app/old -> /app/new"]);
+  });
+  it("reads the menu of a layout that has no path of its own", async () => {
+    const g = await scan({ "src/app.tsx": `
+      function Shell() { return <><NavLink to="/">Home</NavLink><NavLink to="/gone">Gone</NavLink><a href="#x">x</a><Outlet /></> }
+      export const App = () => <Routes><Route element={<Shell />}><Route path="/" element={<p />} /></Route></Routes>;` });
+    expect(links(g)).toEqual(["shell -> /", "shell -> missing:/gone"]);
+  });
+  it("keeps a link with a query to an unknown path broken instead of inventing a tab on the current screen", async () => {
+    const g = await scan({ "src/app.tsx": `
+      function Home() { return <><Link to="/gone?tab=a">Gone</Link><Link to="?tab=b">Tab</Link><Link to="mailto:a@b.c">Mail</Link></> }
+      export const App = () => <Routes><Route path="/" element={<Home />} /></Routes>;` });
+    expect(links(g)).toEqual(["/ -> /?tab=b", "/ -> external:mailto:a@b.c", "/ -> missing:/gone"]); expect(ids(g)).toEqual(["/", "/?tab=b"]);
+  });
+  it("does not count routes built with createRoutesFromElements as unreadable, and reads a default-exported list", async () => {
+    const g = await scan({
+      "src/a.tsx": 'export const a = createBrowserRouter(createRoutesFromElements(<Route path="/" element={<p />} />));',
+      "src/b.tsx": 'import list from "./list";\nexport const b = createBrowserRouter([...list, { path: "/b" }]);', "src/list.ts": 'const list = [{ path: "/list" }];\nexport default list;',
+    });
+    expect(ids(g)).toEqual(["/", "/b", "/list"]); expect(counted(g, "routes-not-literal")).toBe(0);
+  });
+});

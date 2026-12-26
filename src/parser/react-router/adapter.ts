@@ -1,12 +1,13 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, posix, relative } from "node:path";
 import * as t from "@babel/types";
 import type { ActionEdge, Counters, ScreenNode } from "../../schema/index.js";
 import type { IngestorAdapter } from "../adapter-types.js";
+import { EXTERNAL_HREF } from "../asset-link.js";
 import { lineOf, parseSourceFile, snippetAt, traverseFile, type ParsedFile } from "../nextjs-app-router/parse-source-file.js";
 import { enclosingComponentName } from "../nextjs-app-router/extract-navigation-calls.js";
 import { triggerLabelFor } from "../nextjs-app-router/trigger-label.js";
-import { buildReactRouteRegistry } from "./route-registry.js";
+import { buildReactRouteRegistry, type ReactRouteRegistry } from "./route-registry.js";
 
 export interface DetectedReactRouter { files: string[] }
 
@@ -27,27 +28,36 @@ export const reactRouterAdapter: IngestorAdapter<DetectedReactRouter> = {
   async ingest(rootDir, detected) {
     const counters: Counters = {};
     const files = detected.files.flatMap((abs) => { const parsed = parseSourceFile(abs, relative(rootDir, abs)); if (!parsed) { bump(counters, relative(rootDir, abs), "parse-error"); return []; } return [parsed]; });
-    const registry = buildReactRouteRegistry(files);
+    const registry = buildReactRouteRegistry(files, rootDir, (file) => bump(counters, file, "routes-not-literal"));
     const states = new Map<string, ScreenNode>();
     for (const file of files) collectSearchParamStates(file, registry.componentRoutes, states);
-    const edges = files.flatMap((file) => extractEdges(file, registry.componentRoutes, registry.shellComponents, registry.resolve, registry.screens, states, counters)).map((edge, index) => ({ ...edge, id: `e${index + 1}` }));
+    const edges = files.flatMap((file) => extractEdges(file, registry, states, counters)).map((edge, index) => ({ ...edge, id: `e${index + 1}` }));
     return { graph: { version: 1, framework: "react-router", rootDir, screens: [...registry.screens, ...states.values()].sort((a, b) => a.id.localeCompare(b.id)), edges, counters }, resolver: registry };
   },
 };
 
-function extractEdges(file: ParsedFile, owners: Map<string, string>, shells: Set<string>, resolve: (path: string) => string | null, _screens: ScreenNode[], states: Map<string, ScreenNode>, counters: Counters): ActionEdge[] {
+function extractEdges(file: ParsedFile, registry: ReactRouteRegistry, states: Map<string, ScreenNode>, counters: Counters): ActionEdge[] {
+  const { componentRoutes: owners, elementRoutes, shellComponents: shells, resolve } = registry;
   const edges: ActionEdge[] = [];
   let sequence = 0;
   const ownerFor = (path: Parameters<typeof enclosingComponentName>[0]) => enclosingComponentName(path);
-  const sourceFor = (path: Parameters<typeof enclosingComponentName>[0]) => owners.get(ownerFor(path) ?? "") ?? routeObjectPath(path);
-  const add = (path: Parameters<typeof enclosingComponentName>[0], value: string, pattern: string, confidence: "high" | "medium" = "high") => {
-    const source = sourceFor(path); if (!source) { bump(counters, file.file, "navigation-without-route"); return; }
+  const sourceFor = (path: Parameters<typeof enclosingComponentName>[0]): string | null => {
+    const element = path.findParent((p) => elementRoutes.has(p.node));
+    return (element && elementRoutes.get(element.node)) ?? owners.get(ownerFor(path) ?? "") ?? null;
+  };
+  const add = (path: Parameters<typeof enclosingComponentName>[0], value: string, pattern: string, confidence: "high" | "medium" = "high", fromUrl = false) => {
+    const source = sourceFor(path); const shell = shells.has(ownerFor(path) ?? "");
+    if (!source && !shell) { bump(counters, file.file, "navigation-without-route"); return; }
     if (value.startsWith("#")) { bump(counters, file.file, "anchor-hash"); return; }
-    const [pathname, query] = value.split("?", 2);
-    const target = value.startsWith("http") ? `external:${value}` : query !== undefined ? state(resolve(pathname || source) ?? source, `?${query}`, file.file, states) : value.startsWith("?") ? state(source, value, file.file, states) : resolve(value);
-    const edgeTarget = target ?? `missing:${value.split("?")[0]}`;
-    const scope = shells.has(ownerFor(path) ?? "") ? "shell" : "screen";
-    edges.push({ id: `rr-${file.file}-${++sequence}`, source: scope === "shell" ? "shell" : source, target: edgeTarget, trigger: triggerLabelFor(path), confidence, pattern, evidence: { file: file.file, line: lineOf(path.node), snippet: snippetAt(file, path.node) }, scope, resolved: Boolean(target) && !edgeTarget.startsWith("external:") });
+    const external = EXTERNAL_HREF.test(value);
+    const [pathname, query] = value.split("#")[0].split("?", 2);
+    const absolute = external ? null : absolutePath(pathname, source, registry.parentRoutes, fromUrl);
+    if (!external && absolute === null) { bump(counters, file.file, "unresolved-to"); return; }
+    const route = absolute === null ? null : resolve(absolute);
+    // `..` leads to the parent route, which may have no screen here: that is not proof of a broken link.
+    if (!external && !route && pathname.split("/").includes("..")) { bump(counters, file.file, "unresolved-to"); return; }
+    const target = external ? `external:${value}` : !route ? `missing:${absolute}` : query ? state(route, `?${query}`, file.file, states) : route;
+    edges.push({ id: `rr-${file.file}-${++sequence}`, source: shell || !source ? "shell" : source, target, trigger: triggerLabelFor(path), confidence, pattern, evidence: { file: file.file, line: lineOf(path.node), snippet: snippetAt(file, path.node) }, scope: shell ? "shell" : "screen", resolved: Boolean(route) });
   };
   traverseFile(file, {
     JSXOpeningElement(path) {
@@ -55,7 +65,7 @@ function extractEdges(file: ParsedFile, owners: Map<string, string>, shells: Set
       const name = path.node.name.name;
       if (!["Link", "NavLink", "Navigate"].includes(name)) return;
       const value = stringAttribute(path.node, "to");
-      if (value !== null) add(path, value, name === "Navigate" ? "navigate-element" : "link-to");
+      if (value !== null) add(path, value, name === "Navigate" ? "navigate-element" : "link-to", "high", stringAttribute(path.node, "relative") === "path");
       else { const template = templateAttribute(path.node, "to"); if (template) add(path, template, "link-to-template", "medium"); else bump(counters, file.file, "unresolved-to"); }
     },
     CallExpression(path) {
@@ -98,14 +108,17 @@ function collectSearchParamStates(file: ParsedFile, owners: Map<string, string>,
   for (const value of values) if (value) state(route, `?tab=${value}`, file.file, states);
 }
 function dialogIdentifier(file: ParsedFile): string | null { const match = /<Dialog\b[^>]*\bid=["']([^"']+)["']/.exec(file.source); return match?.[1] ?? null; }
-function routeObjectPath(path: Parameters<typeof enclosingComponentName>[0]): string | null {
-  const object = path.findParent((parent) => parent.isObjectExpression());
-  if (!object?.isObjectExpression()) return null;
-  const prop = object.node.properties.find((item): item is t.ObjectProperty => t.isObjectProperty(item) && t.isIdentifier(item.key, { name: "path" }) && t.isStringLiteral(item.value));
-  return prop && t.isStringLiteral(prop.value) ? `/${prop.value.value}`.replace(/\/+/g, "/") : null;
+/** A `to` without a leading slash continues the route it is written in; null when that route is unknown. */
+function absolutePath(to: string, source: string | null, parents: Map<string, string>, fromUrl: boolean): string | null {
+  if (to.startsWith("/")) return to;
+  if (!source || source.includes("[...")) return null;
+  if (fromUrl) return posix.join(source, to);
+  let base = source; const rest: string[] = [];
+  for (const part of to.split("/")) if (part === "..") base = parents.get(base) ?? "/"; else if (part && part !== ".") rest.push(part);
+  return posix.join(base, ...rest);
 }
 function stringAttribute(node: t.JSXOpeningElement, name: string): string | null { const attr = node.attributes.find((a): a is t.JSXAttribute => t.isJSXAttribute(a) && t.isJSXIdentifier(a.name, { name })); return t.isStringLiteral(attr?.value) ? attr.value.value : attr?.value && t.isJSXExpressionContainer(attr.value) && t.isStringLiteral(attr.value.expression) ? attr.value.expression.value : null; }
 function templateAttribute(node: t.JSXOpeningElement, name: string): string | null { const attr = node.attributes.find((a): a is t.JSXAttribute => t.isJSXAttribute(a) && t.isJSXIdentifier(a.name, { name })); const value = attr?.value; const expression = value && t.isJSXExpressionContainer(value) ? value.expression : null; if (!expression || !t.isTemplateLiteral(expression)) return null; const text = expression.quasis.map((part, index) => `${part.value.cooked ?? ""}${index < expression.expressions.length ? "x" : ""}`).join(""); return text.startsWith("/") ? text : null; }
 function bump(counters: Counters, file: string, name: string): void { counters[file] ??= {}; counters[file][name] = (counters[file][name] ?? 0) + 1; }
 // A symlinked file matching the source-file regex would otherwise be read even when its target sits outside the repo.
-function sourceFiles(root: string): string[] { const out: string[] = []; const walk = (dir: string) => { for (const entry of readdirSync(dir, { withFileTypes: true })) { if (entry.name === "node_modules" || entry.name.startsWith(".") || entry.isSymbolicLink()) continue; const full = join(dir, entry.name); if (entry.isDirectory()) walk(full); else if (/\.(tsx?|jsx?)$/.test(entry.name)) out.push(full); } }; walk(root); return out; }
+function sourceFiles(root: string): string[] { const out: string[] = []; const walk = (dir: string) => { for (const entry of readdirSync(dir, { withFileTypes: true })) { if (entry.name === "node_modules" || entry.name.startsWith(".") || entry.isSymbolicLink()) continue; const full = join(dir, entry.name); if (entry.isDirectory()) walk(full); else if (/\.(tsx?|jsx?)$/.test(entry.name) && !/\.(test|spec|stories)\./.test(entry.name)) out.push(full); } }; walk(root); return out; }
