@@ -30,8 +30,8 @@ Turn a web codebase into a user-flow map with source evidence for every transiti
 - [OPAH ONE](https://jangtrinh.github.io/design-os-drone-showcase/): 249g indoor drone showcase with scroll-scrub kinematics.
 - [GitHub Pages Engine](https://jangtrinh.github.io/design-os-github-page/): 9-tier zero-dependency scaffolder with SEO, AEO & GEO.
 - [Apple Design OS](https://jangtrinh.github.io/design-os-apple/): Native SwiftUI 6.2 component system for iOS, iPadOS & macOS.
-- [Agent Teacher](https://jangtrinh.github.io/design-os-pedagogy/): Evidence-graded pedagogy library and curriculum tree runtime.
+- [Agent Teacher](https://jangtrinh.github.io/design-os-pedagogy/): Pedagogy library with open review status, teaching rehearsal and an audited Grade 1 maths course.
 - [Origami CAD](https://jangtrinh.github.io/design-os-origami/): Parametric packaging dielines, spot-color PDFs & 3D fold previews.
-- [Voice UX & AI Agent Architecture](https://jangtrinh.github.io/design-os-voice-ux/): Full-duplex barge-in FSMs & sub-500ms voice specs.
+- [Voice UX & AI Agent Architecture](https://jangtrinh.github.io/design-os-voice-ux/): Handbook and audit rubric for real-time voice AI agents.
 - [Code2Flow](https://jangtrinh.github.io/design-os-code2flow/): Local CLI that maps the user flows of a web codebase.
-- [Generative UI](https://jangtrinh.github.io/design-os-generative-ui/): Streaming interactive visual runtime with morphdom & WebGL.
+- [Generative UI](https://jangtrinh.github.io/design-os-generative-ui/): React library that builds screens from your approved components.
