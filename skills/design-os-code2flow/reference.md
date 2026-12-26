@@ -1,6 +1,6 @@
 # Code2Flow command reference
 
-This file ships with the `design-os-code2flow` skill so an installed copy stays usable without the rest of the repository. Commands match `code2flow --help` from package version 0.4.1.
+This file ships with the `design-os-code2flow` skill so an installed copy stays usable without the rest of the repository. Commands match `code2flow --help` from package version 0.4.2.
 
 ## Requirements
 

@@ -5,7 +5,7 @@ description: "Use when mapping a Next.js App Router, React Router, or static HTM
 
 # DESIGN:OS Code2Flow (`design-os-code2flow`)
 
-Code2Flow is a local CLI that turns a codebase into a user-flow map: screens, transitions, captured frames, and a lint on the graph. The command is `code2flow`. Package `design-os-code2flow` is version 0.4.1. Node 20 or later is required. The canvas is served on `http://127.0.0.1:4317`. The tool runs locally and uploads nothing.
+Code2Flow is a local CLI that turns a codebase into a user-flow map: screens, transitions, captured frames, and a lint on the graph. The command is `code2flow`. Package `design-os-code2flow` is version 0.4.2. Node 20 or later is required. The canvas is served on `http://127.0.0.1:4317`. The tool runs locally and uploads nothing.
 
 Three adapters are registered today: **Next.js App Router**, **React Router**, and **static HTML**. Eight lint rules run on the graph: `orphan-screen`, `dead-end`, `not-captured`, `broken-link`, `low-confidence`, `needs-sample`, `login-gated`, and `capture-failed`. Twelve commands are available: `scan`, `init`, `run`, `paths`, `snapshot`, `login`, `serve`, `export`, `render`, `stories`, `lint`, and `diff`.
 
@@ -37,7 +37,7 @@ npm i -g design-os-code2flow
 code2flow --help
 ```
 
-`npx code2flow --help` also works. From a clone of `https://github.com/jangtrinh/design-os-code2flow`:
+`npx design-os-code2flow --help` also works. From a clone of `https://github.com/jangtrinh/design-os-code2flow`:
 
 ```bash
 npm ci
