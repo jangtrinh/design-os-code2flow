@@ -80,6 +80,12 @@ describe("React Router route tree", () => {
       export const App = () => <Routes><Route path="/" element={<Home />} /></Routes>;` });
     expect(links(g)).toEqual(["/ -> /?tab=b", "/ -> external:mailto:a@b.c", "/ -> missing:/gone"]); expect(ids(g)).toEqual(["/", "/?tab=b"]);
   });
+  it("keeps a query-only link on its own screen, also under a splat route", async () => {
+    const g = await scan({ "src/app.tsx": `
+      function Files() { const [, setSearchParams] = useSearchParams(); return <><button onClick={() => setSearchParams({ tab: "a" })}>A</button><Link to="?tab=b">B</Link><Link to="sub">Sub</Link></> }
+      export const App = () => <Routes><Route path="/files/*" element={<Files />} /></Routes>;` });
+    expect(links(g)).toEqual(["/files/[...rest] -> /files/[...rest]?tab=a", "/files/[...rest] -> /files/[...rest]?tab=b"]); expect(counted(g, "unresolved-to")).toBe(1);
+  });
   it("does not count routes built with createRoutesFromElements as unreadable, and reads a default-exported list", async () => {
     const g = await scan({
       "src/a.tsx": 'export const a = createBrowserRouter(createRoutesFromElements(<Route path="/" element={<p />} />));',

@@ -111,7 +111,8 @@ function dialogIdentifier(file: ParsedFile): string | null { const match = /<Dia
 /** A `to` without a leading slash continues the route it is written in; null when that route is unknown. */
 function absolutePath(to: string, source: string | null, parents: Map<string, string>, fromUrl: boolean): string | null {
   if (to.startsWith("/")) return to;
-  if (!source || source.includes("[...")) return null;
+  if (!source || to === "") return source;
+  if (source.includes("[...")) return null; // what a splat matched is only known at runtime
   if (fromUrl) return posix.join(source, to);
   let base = source; const rest: string[] = [];
   for (const part of to.split("/")) if (part === "..") base = parents.get(base) ?? "/"; else if (part && part !== ".") rest.push(part);
