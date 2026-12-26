@@ -17,6 +17,8 @@ All notable changes to `design-os-code2flow` are documented in this file.
 - `snapshot` stops when another app is running at the URL, and keeps the earlier captures. Before, it saved pictures of that app and reported success.
 - `snapshot` counts a page that answers with an HTTP error as a failed capture. Before, a picture of the error page counted as captured.
 - `snapshot` opens static pages by file name when the server has no short addresses (`python3 -m http.server`). Before, every page but the first was a picture of the 404 page.
+- The project page, `llms.txt`, the cookbook and the plugin manifests describe the tool as it is: three web adapters, eight lint rules, twelve commands. They named frameworks, checks and an `audit` command that do not exist.
+- The guides and the section `init` adds to `AGENTS.md` say `npx design-os-code2flow`. `npx code2flow` runs a different package. Repos that already have the section keep the old text.
 
 ### Added
 - `code2flow --version` (or `-v`) prints the version of the package.

@@ -1,6 +1,6 @@
 {
   "name": "design-os-code2flow",
-  "description": "Local-first AST codebase-to-user-flow mapper and 11-heuristic UX gap auditor across 7 frontend and mobile frameworks.",
+  "description": "Local CLI that maps the screens and user flows of Next.js App Router, React Router and static HTML projects, with a flow lint.",
   "version": "0.4.1",
   "author": {
     "name": "Jang Trinh",
@@ -12,11 +12,11 @@
   "keywords": [
     "code2flow",
     "user-flow",
-    "ux-audit",
+    "flow-lint",
     "static-analysis",
     "nextjs",
-    "swiftui",
-    "mermaid",
+    "react-router",
+    "static-html",
     "design-os"
   ]
 }
