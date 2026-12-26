@@ -42,6 +42,12 @@ describe("CLI flags (seam: process exit codes)", () => {
     const empty = await cli("diff", fx.dir, "--from", "", "--exit-code"); expect(empty.code).toBe(2); expect(empty.out).toBe("diff: --from needs a value");
     expect((await cli("toString", "--json")).code).toBe(2);
   });
+  it("does not take a short flag for a value, nor a third argument for stories validate", async () => {
+    expect((await cli("export", fx.dir, "--out", "-h")).out).toMatch(/code2flow lint <repo>/);
+    expect((await cli("export", fx.dir, "--out", "-x")).out).toBe("export: --out needs a value; unknown flag -x; export takes --feature, --out");
+    const extra = await cli("stories", "validate", fx.dir, "custom.json"); expect(extra.code).toBe(2); expect(extra.out).toBe('stories: unexpected argument "custom.json"');
+    expect(parseArgs(["stories", "scaffold", "/repo", "prd.md"]).errors).toEqual([]);
+  });
   it("checks the flags of run before it starts anything", async () => {
     const r = await cli("run", fx.dir, "--dev", "touch started", "--fail-on", "warning");
     expect(r.code).toBe(2); expect(r.out).toBe('run: --fail-on "warning" is not a level; use error, warn or info');

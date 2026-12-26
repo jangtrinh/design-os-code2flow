@@ -35,11 +35,12 @@ export function parseArgs(argv: string[]): { command: string; positionals: strin
     if (!KNOWN_FLAGS.has(name)) errors.push(unknownFlag(command, `--${name}`));
     else if (!VALUE_FLAGS.has(name)) { if (inline === undefined) flags[name] = true; else errors.push(`--${name} takes no value`); }
     else if (inline) flags[name] = inline;
-    else if (inline === undefined && next && !next.startsWith("--")) { flags[name] = next; i++; }
+    else if (inline === undefined && next && !/^-(-|[a-z])/i.test(next)) { flags[name] = next; i++; }
     else errors.push(`--${name} needs a value`);
   }
-  // `lint repo warn` is a `--fail-on` that got lost; only `stories` takes more than the repo.
-  if (accepts(command) && !errors.length) for (const extra of positionals.slice(command === "stories" ? 3 : 1)) errors.push(`unexpected argument "${extra}"`);
+  // `lint repo warn` is a `--fail-on` that got lost; only `stories scaffold <repo> <prd>` and `stories validate <repo>` take more than the repo.
+  const expected = command !== "stories" ? 1 : positionals[0] === "scaffold" ? 3 : 2;
+  if (accepts(command) && !errors.length) for (const extra of positionals.slice(expected)) errors.push(`unexpected argument "${extra}"`);
   return { command, positionals, flags, errors };
 }
 
