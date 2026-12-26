@@ -30,9 +30,10 @@ export function buildReactRouteRegistry(files: ParsedFile[], rootDir: string, sk
     const parent = canonicalPath(basePath(route.parent ?? "/"));
     if (route.path === null) {
       nodeRoutes.set(route.node, route.parent ? canonicalPath(route.parent) : route.layout ? SHELL : null);
-      if (route.component && route.layout && route.parent !== undefined) {
+      if (route.component && route.layout) {
         const known = layoutBases.get(route.component);
-        layoutBases.set(route.component, known === undefined || known === parent ? parent : null);
+        const sameBase = route.parent !== undefined && (known === undefined || known === parent);
+        layoutBases.set(route.component, sameBase ? parent : null);
       }
       continue;
     }

@@ -128,6 +128,12 @@ describe("React Router route tree", () => {
         <Route path="/a"><Route element={<Twice />}><Route path="list" element={<p />} /></Route></Route><Route path="/b"><Route element={<Twice />}><Route path="other" element={<p />} /></Route></Route></Routes>;` });
     expect(links(g)).toEqual([]); expect(counted(g, "unresolved-to")).toBe(3);
   });
+  it("does not resolve links of a layout that is also used under a computed path", async () => {
+    const g = await scan({ "src/app.tsx": `
+      function Shared() { return <><Link to="details">D</Link><Outlet /></> }
+      export const App = () => <Routes><Route path="/a"><Route element={<Shared />}><Route path="home" element={<p />} /></Route></Route><Route path={prefix}><Route element={<Shared />}><Route path="details" element={<p />} /></Route></Route></Routes>;` });
+    expect(links(g)).toEqual([]); expect(counted(g, "unresolved-to")).toBe(1);
+  });
   it("counts the loader of a layout without a path as shell navigation, and skips build output", async () => {
     const g = await scan({
       "src/router.tsx": 'export const router = createBrowserRouter([{ path: "/login" }, { element: <p />, loader: () => redirect("/login"), children: [{ path: "/home" }] }]);',
