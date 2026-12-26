@@ -35,6 +35,10 @@ describe("React Router route tree", () => {
     });
     expect(ids(g)).toEqual(["/", "/about", "/about/team", "/x"]); expect(links(g)).toEqual(["/ -> /about"]); expect(counted(g, "routes-not-literal")).toBe(1);
   });
+  it("stops at a route list that contains itself", async () => {
+    const g = await scan({ "src/router.tsx": 'const kids = [{ path: "a", children: kids }, { path: "b", children: kids }];\nexport const router = createBrowserRouter([{ path: "/", children: kids }]);' });
+    expect(ids(g)).toEqual(["/", "/a", "/b"]); expect(counted(g, "routes-not-literal")).toBe(2);
+  });
   it("counts a <Route> whose path is computed", async () => {
     const g = await scan({ "src/app.tsx": "export const App = () => <Routes><Route path=\"/\" element={<p />} /><Route path={`/${ID}`} element={<p />} /></Routes>;" });
     expect(ids(g)).toEqual(["/"]); expect(counted(g, "routes-not-literal")).toBe(1);

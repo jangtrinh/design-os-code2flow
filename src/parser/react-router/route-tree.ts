@@ -36,17 +36,18 @@ export function collectRoutes(files: ParsedFile[], rootDir: string, skip: (file:
     return path ?? base;
   };
 
-  const readObjects = (list: t.Node, base: Path, file: ParsedFile, depth = 0): void => {
+  const readObjects = (list: t.Node, base: Path, file: ParsedFile, open: t.Node[] = []): void => {
     const source = literalSource(list, file);
-    if (depth > MAX_DEPTH || !t.isArrayExpression(source?.node)) return skip(file.file);
+    if (!t.isArrayExpression(source?.node) || open.includes(source.node)) return skip(file.file); // a list inside itself has no end
+    const lists = [...open, source.node];
     for (const item of source.node.elements) {
-      if (t.isSpreadElement(item)) { readObjects(item.argument, base, source.file, depth + 1); continue; }
+      if (t.isSpreadElement(item)) { readObjects(item.argument, base, source.file, lists); continue; }
       const route = item && literalSource(item, source.file);
       if (!route || !t.isObjectExpression(route.node)) { skip(source.file.file); continue; }
       const children = property(route.node, "children");
       const component = property(route.node, "Component");
       const path = declare(literalPath(property(route.node, "path")), property(route.node, "index") !== null, base, property(route.node, "element"), t.isIdentifier(component) ? component.name : null, children !== null, route.file);
-      if (children) readObjects(children, path, route.file, depth + 1);
+      if (children) readObjects(children, path, route.file, lists);
     }
   };
 
@@ -87,7 +88,6 @@ export function collectRoutes(files: ParsedFile[], rootDir: string, skip: (file:
   return found;
 }
 
-const MAX_DEPTH = 20;
 const MAX_HOPS = 5;
 
 function isRouteElement(node: t.Node): node is t.JSXElement { return t.isJSXElement(node) && t.isJSXIdentifier(node.openingElement.name, { name: "Route" }); }
