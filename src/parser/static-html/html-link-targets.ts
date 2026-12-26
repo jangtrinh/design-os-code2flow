@@ -51,16 +51,17 @@ export function targetForHtmlHref(
   return id;
 }
 
-/** Relative links are relative to the file's folder: `docs/index.html` is the route `/docs`, but its `guide.html` is `/docs/guide`. */
-function resolveHtmlHref(file: string, link: string): string {
-  const href = link.startsWith("?") ? `/${file}${link}` : link;
-  return (
-    posix.normalize(
-      href.startsWith("/") ? href : posix.join(posix.dirname(`/${file}`), href),
-    )
-      .replace(/\.html(?=\?|#|$)/, "")
-      .replace(/\/index(?=\?|#|$)/, "") || "/"
-  );
+/** Relative links are relative to the file's folder: `docs/index.html` is the route `/docs`, but its `guide.html` is `/docs/guide`. An empty path stays on the page. */
+function resolveHtmlHref(file: string, href: string): string {
+  const [path] = href.split(/[?#]/);
+  const target = path.startsWith("/")
+    ? path
+    : posix.join("/", path ? posix.dirname(file) : file, path);
+  const route = posix
+    .normalize(target)
+    .replace(/\.html$/, "")
+    .replace(/\/index$/, "");
+  return (route || "/") + href.slice(path.length);
 }
 
 function incrementCounter(

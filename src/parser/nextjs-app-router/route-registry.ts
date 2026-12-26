@@ -33,6 +33,16 @@ export interface RouteRegistry {
 /** Leading `[locale]` / `[lang]` segment of a route id. */
 const LOCALE_SEGMENT = /^\/\[(locale|lang|language)\]/;
 
+/** `/about` is `/[locale]/about`, not `/[locale]` with locale "about", when the app declares its locales. */
+export function localeFits(routeId: string, path: string, locales: string[]): boolean {
+  return !LOCALE_SEGMENT.test(routeId) || !locales.length || locales.includes(path.split("/")[1] ?? "");
+}
+
+/** `/[locale]/about` → `/about`, the way next-intl apps link to it; null for a route without a locale segment. */
+export function withoutLocale(routeId: string): string | null {
+  return LOCALE_SEGMENT.test(routeId) ? routeId.replace(LOCALE_SEGMENT, "") || "/" : null;
+}
+
 /** Walks appDir for page files and builds the Route Screen list plus a path resolver. */
 export function buildRouteRegistry(rootDir: string, appDir: string, locales: string[] = knownLocales(rootDir)): RouteRegistry {
   const screens: ScreenNode[] = [];
@@ -42,18 +52,16 @@ export function buildRouteRegistry(rootDir: string, appDir: string, locales: str
   // Prefer the most static match so "/idp/404" beats "/iam/[...slug]" style overlaps.
   matchers.sort((a, b) => b.staticDepth - a.staticDepth);
   // next-intl style apps link without the locale prefix (`/bang-gia` → `/[locale]/bang-gia`): try the locale-less shape last.
-  const localeless = screens.filter((s) => LOCALE_SEGMENT.test(s.id)).map((s) => ({ id: s.id, stripped: s.id.replace(LOCALE_SEGMENT, "") || "/" }));
+  const localeless = screens.flatMap((s) => { const stripped = withoutLocale(s.id); return stripped ? [{ id: s.id, stripped }] : []; });
   const localelessMatchers = localeless.map((m) => ({ id: m.id, regex: routePattern(m.stripped), staticDepth: m.stripped.split("/").filter((p) => !p.startsWith("[")).length })).sort((a, b) => b.staticDepth - a.staticDepth);
   return {
     screens,
-    servesUnmapped: unmappedRouteMatcher(appDir),
+    servesUnmapped: unmappedRouteMatcher(appDir, locales),
     resolve(path: string): string | null {
       const clean = path.split("?")[0].split("#")[0].replace(/\/+$/, "") || "/";
       const exact = screens.find((s) => s.id === clean);
       if (exact) return exact.id;
-      // `/about` is `/[locale]/about`, not `/[locale]` with locale "about", when the app declares its locales
-      const localeOk = (m: { id: string }): boolean => !LOCALE_SEGMENT.test(m.id) || !locales.length || locales.includes(clean.split("/")[1] ?? "");
-      const hit = matchers.find((m) => m.regex.test(clean) && localeOk(m));
+      const hit = matchers.find((m) => m.regex.test(clean) && localeFits(m.id, clean, locales));
       if (hit) return hit.id;
       const bare = localeless.find((m) => m.stripped === clean) ?? localelessMatchers.find((m) => m.regex.test(clean));
       return bare ? bare.id : null;

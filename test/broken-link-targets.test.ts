@@ -54,6 +54,27 @@ describe("broken-link (seam: lint findings and exit code)", () => {
     expect((await brokenLinks(fx.dir)).links).toEqual([]);
     expect((await ingest(fx.dir)).edges.map((e) => `${e.source} -> ${e.target}`).sort()).toEqual(["/ -> /docs", "/docs -> /", "/docs -> /docs/guide", "/docs/guide -> /docs", "/docs/guide -> /docs/guide?tab=api"]);
   });
+  it("tells a locale from a dead link when the locale home is not a page.tsx, and accepts the path without its locale", async () => {
+    fx = tempRepo("locale-mdx", {
+      "package.json": '{"dependencies":{"next":"15"}}', "src/i18n/routing.ts": 'export const routing = { locales: ["en", "vi"], defaultLocale: "en" };',
+      "app/[locale]/page.mdx": "# Home", "app/[locale]/notes/page.mdx": "# Notes",
+      "app/[locale]/about/page.tsx": 'export default function About() { return <p><a href="/deleted">x</a><a href="/vi">x</a><a href="/notes">x</a></p> }',
+    });
+    expect((await brokenLinks(fx.dir)).links).toEqual(['/[locale]/about "Link: x" links to /deleted, which is not a route (app/[locale]/about/page.tsx:1)']);
+  });
+  it("does not read a plain list of paths or a token in a layout as menu links", async () => {
+    fx = tempRepo("not-nav", {
+      "package.json": '{"dependencies":{"next":"15"}}', "app/page.tsx": PAGE, "app/manifest.json": "{}",
+      "app/layout.tsx": 'const IGNORED = ["/_next", "/static"]; const theme = { href: "brand-cream" }; const links = [["Home", "/"], ["Gone", "/gone"]];\nexport default function Layout({ children }) { return <html><body><a href="/manifest.json">m</a><a href="TEL:+84">t</a>{children}</body></html> }',
+    });
+    expect((await brokenLinks(fx.dir)).links).toEqual(['shell "Nav: Gone" links to /gone, which is not a route (app/layout.tsx:1)']);
+  });
+  it("keeps an empty href on its own page and never lets a query change the path", async () => {
+    fx = tempRepo("same-page", { "index.html": '<a href="docs/guide.html">Guide</a>', "docs/guide.html": '<form action=""><button>Send</button></form><a href="?next=/../other">Next</a><a href="../index.html?tab=a">Home</a>' });
+    expect((await brokenLinks(fx.dir)).links).toEqual([]);
+    fx.cleanup(); fx = tempRepo("no-home", { "about.html": '<a href="index.html?tab=a">Home</a>' });
+    expect((await brokenLinks(fx.dir)).links).toEqual(['/about "Link: Home" links to /, which is not a route (about.html:1)']);
+  });
   it("reads script navigation in static HTML the way it reads links", async () => {
     fx = tempRepo("script-nav", {
       "docs/index.html": '<a href="../index.html">Home</a><script>location.href = "guide.html"; window.open("https://example.com/x"); location.href = "/files/a.pdf"; location.href = "gone.html"</script>',

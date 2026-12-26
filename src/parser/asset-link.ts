@@ -2,7 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 /** An href that leaves the app: another origin, mail or phone. */
-export const EXTERNAL_HREF = /^(https?:)?\/\/|^(mailto|tel|sms):/;
+export const EXTERNAL_HREF = /^(https?:)?\/\/|^(mailto|tel|sms):/i;
 
 /** Existing local NON-HTML files (public/*.docx, /brochure.pdf, images) are download assets, not Route Screen targets; .html files stay pages. */
 export function isLocalAssetHref(rootDir: string, href: string, sourceFile?: string): boolean {

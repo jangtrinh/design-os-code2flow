@@ -36,9 +36,11 @@ offsets, hash-only links, unresolved `to` values, and parse failures have their 
 
 Nested paths are joined through every ancestor, including layouts without a path. An index
 route shares its parent's screen, and its component owns the links on it. A route list may sit
-in a constant, in the same file or one import away. A page is found inside `<Suspense>` or a
+in a constant, in the same file or behind an import. A page is found inside `<Suspense>` or a
 guard. A relative `to` continues its route and `..` leads to the parent route, as in React
-Router; when that cannot be proven it is counted as `unresolved-to`, never reported as broken.
+Router; when that cannot be proven it is counted as `unresolved-to`, never reported as broken. A link in a `loader`, `action` or
+`errorElement` belongs to the route that declares it. A menu that a layout renders through
+another component is not followed: its links are counted as `navigation-without-route`.
 Paths and route lists computed at runtime are counted as `routes-not-literal`. Files named
 `*.test.*`, `*.spec.*` or `*.stories.*` are not read.
 
