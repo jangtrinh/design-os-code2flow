@@ -13,6 +13,8 @@ import type { CanonicalFlowGraph } from "../schema/index.js";
 
 const quiet = (): void => {};
 export class RunAbort extends Error {}
+/** A step that could not do its work means the run did not happen (exit 2); exit 1 is kept for "lint found something". */
+async function orAbort<T>(step: Promise<T>): Promise<T> { try { return await step; } catch (error) { throw new RunAbort((error as Error).message); } }
 
 export function formatRunSummary(summary: { screens: number; edges: number; captured: number; failed: number; lintErrors: number; loginGated: number; repo: string; serverUrl: string }): string {
   const line = `run  ${summary.screens} screens, ${summary.edges} edges, ${summary.captured} captured, ${summary.failed} failed, ${summary.lintErrors} lint error(s)`;
@@ -37,10 +39,10 @@ export async function runCommand(repoArg: string, viewerDir: string, flags: Reco
       process.once("SIGINT", signalHandler); process.once("SIGTERM", signalHandler);
       try { await waitForServer(serverUrl, started.output, started.failure); } catch (error) { throw new RunAbort((error as Error).message); }
     } else if (!(await serverAnswers(serverUrl))) throw new RunAbort(`nothing answers at ${serverUrl}; start the app's dev server or drop --url to let run start it`);
-    const scan = await scanCommand(rootDir, quiet);
+    const scan = await orAbort(scanCommand(rootDir, quiet));
     try { loadManifest(rootDir); } catch (error) { throw new RunAbort((error as Error).message); }
     const loginLine = await ensureLoginForRun(rootDir, serverUrl, config.login, flags.relogin === true); if (loginLine) log(loginLine);
-    const snapshot = await snapshotCommand(rootDir, { ...flags, url: serverUrl }, quiet);
+    const snapshot = await orAbort(snapshotCommand(rootDir, { ...flags, url: serverUrl }, quiet));
     let validate: { errors: number; warnings: number } | null = null;
     if (existsSync(join(rootDir, MANIFEST_FILE))) {
       const result = validateStoriesFromDisk(rootDir, quiet); validate = result.totals;

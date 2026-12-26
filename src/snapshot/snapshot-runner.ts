@@ -34,7 +34,7 @@ export async function runSnapshot(rootDir: string, graph: CanonicalFlowGraph, sa
   const storage = resolveStorageState(rootDir, opts.storageState, config);
   const ctxOpts: Record<string, unknown> = { viewport: { width: config.capture.baseWidth, height: config.capture.baseHeight }, deviceScaleFactor: 1, ...(storage ? { storageState: storage } : {}) };
   if (storage) log(`  using session ${storage}`);
-  const meta: Record<string, CaptureResult> = {}; const done = new Set<string>(); const loginRedirects: string[] = []; const discovered: string[] = []; const capped: string[] = [];
+  const meta: Record<string, CaptureResult> = {}; const done = new Set<string>(); const loginRedirects: string[] = []; const discovered: string[] = []; const capped: string[] = []; let firstFailure = "";
   const accessRoutes = graph.screens.filter((s) => s.kind === "route" && /sign-?in|log-?in|auth/i.test(s.id)).map((s) => s.id);
   const order = graph.screens.map((s) => s.id);
   const pw = resolvePlaywright(rootDir);
@@ -61,7 +61,8 @@ export async function runSnapshot(rootDir: string, graph: CanonicalFlowGraph, sa
             } catch (err) {
               // A dev server compiling a page on first hit routinely exceeds the navigation timeout: one retry at the end of the queue.
               if (attempt === 0) { jobs.push([id, url, 1]); bump(counters, "snapshot", "capture-retried"); continue; }
-              bump(counters, "snapshot", "capture-failed"); log(`  capture failed ${id} ${url}: ${String((err as Error).message).slice(0, 90)}`); done.add(id);
+              const reason = String((err as Error).message).split("\n")[0]; firstFailure ||= reason;
+              bump(counters, "snapshot", "capture-failed"); log(`  capture failed ${id} ${url}: ${reason.slice(0, 120)}`); done.add(id);
             }
           }
         } finally { await ctx.close(); }
@@ -72,6 +73,8 @@ export async function runSnapshot(rootDir: string, graph: CanonicalFlowGraph, sa
     const found = discoverSamplesFromAnchors(Object.values(meta).flatMap((m) => m.anchors), graph, samples);
     if (found.length) { discovered.push(...found); log(`  discovered samples from page links for ${found.length} dynamic route(s); capturing them`); await pass(); }
   } finally { await browser.close(); }
+  // Writing now would replace the last good run's metadata with nothing while its screenshots still exist.
+  if (firstFailure && !Object.keys(meta).length) throw new Error(`no screen could be captured from ${opts.serverUrl} (${firstFailure}); is the app's dev server running there? Nothing was written; earlier captures are kept.`);
   const skipped = order.filter((id) => !done.has(id));
   for (let i = 0; i < skipped.length; i++) bump(counters, "snapshot", "no-url");
   const stale = pruneStaleShots(shotsDir, graph); if (stale) log(`  removed ${stale} stale screenshot file(s) of screens no longer in the graph`);
