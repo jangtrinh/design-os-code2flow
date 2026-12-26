@@ -11,6 +11,7 @@ All notable changes to `design-os-code2flow` are documented in this file.
 - `scan` fails when the project has no route the adapter can read, instead of writing an empty map.
 - React Router: nested paths through every ancestor, index routes, route lists in a constant or a module, pages inside `Suspense` and guards, relative links; test and story files are no longer read.
 - `run` exits 2 when the scan or the snapshot could not do its work. Exit 1 means only that lint found something.
+- `lint --json`, `diff --json` and `paths --json` were cut at 64 KB when read through a pipe. The whole output is written before the command exits, and a reader that stops early (`| head`) is not an error.
 
 ## [0.4.1] - 2026-10-20
 

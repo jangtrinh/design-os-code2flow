@@ -77,6 +77,13 @@ export function isCliEntry(argv1: string | undefined, moduleUrl: string): boolea
   try { return realpathSync(argv1) === realpathSync(fileURLToPath(moduleUrl)); } catch { return false; }
 }
 
+/** `process.exit` drops what a pipe has not taken yet: `lint --json | jq` got the first 64 KB. A reader that stopped early (`| head`) is not an error. */
+async function exitWhenWritten(code: number): Promise<void> {
+  await Promise.all([process.stdout, process.stderr].map((stream) => new Promise<void>((done) => { stream.write("", () => done()); })));
+  process.exit(code);
+}
+
 if (isCliEntry(process.argv[1], import.meta.url)) {
-  main(process.argv.slice(2)).then((code) => process.exit(code));
+  for (const stream of [process.stdout, process.stderr]) stream.on("error", (error: NodeJS.ErrnoException) => { if (error.code !== "EPIPE") throw error; });
+  main(process.argv.slice(2)).then(exitWhenWritten);
 }
