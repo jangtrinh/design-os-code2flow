@@ -42,7 +42,8 @@ Router; when that cannot be proven it is counted as `unresolved-to`, never repor
 `errorElement` belongs to the route that declares it. A menu that a layout renders through
 another component is not followed: its links are counted as `navigation-without-route`.
 Paths and route lists computed at runtime are counted as `routes-not-literal`. Files named
-`*.test.*`, `*.spec.*` or `*.stories.*` are not read.
+`*.test.*`, `*.spec.*` or `*.stories.*` are not read, nor are `dist`, `build`, `out` and
+`coverage` at the root.
 
 Catch-all routes intentionally do not resolve ordinary unmatched literal links: those remain
 `missing:` targets so lint keeps reporting broken links. The adapter does not prove runtime

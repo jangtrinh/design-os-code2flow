@@ -8,8 +8,8 @@ import { resolveSourceModule } from "../nextjs-app-router/resolve-source-module.
 /** One declared route. `path` is null for a layout without a path of its own: it wraps screens but is not one. */
 export interface DeclaredRoute {
   path: string | null;
-  /** Path of the nearest ancestor route that has one: where `..` leads. */
-  parent: string | null;
+  /** Path of the nearest ancestor route that has one: where `..` leads. Undefined when that path is computed at runtime. */
+  parent: string | null | undefined;
   /** The `<Route>` or route object: a link anywhere inside it (element, loader, errorElement) is on this route. */
   node: t.Node;
   /** The page component, inside any Suspense or guard wrapper. */
@@ -33,7 +33,7 @@ export function collectRoutes(files: ParsedFile[], rootDir: string, skip: (file:
     const path = joinPath(base, own ?? (index ? "" : null));
     if (path === COMPUTED) { skip(file.file); found.push({ path: null, parent: null, node, component: null, wrappers: [], file: file.file, layout: false }); return COMPUTED; }
     const names = component ? [component] : elementComponents(element);
-    found.push({ path, parent: base === COMPUTED ? null : base, node, component: names.at(-1) ?? null, wrappers: names.slice(0, -1), file: file.file, layout });
+    found.push({ path, parent: base === COMPUTED ? undefined : base, node, component: names.at(-1) ?? null, wrappers: names.slice(0, -1), file: file.file, layout });
     return path ?? base;
   };
 
@@ -108,7 +108,9 @@ function isFalse(node: t.Node | null): boolean { return t.isBooleanLiteral(node,
 
 function ancestorPath(path: NodePath): Path {
   const parent = path.findParent((p) => isRouteElement(p.node));
-  return parent && isRouteElement(parent.node) ? joinPath(ancestorPath(parent), jsxPath(parent.node)) ?? ancestorPath(parent) : null;
+  if (!parent || !isRouteElement(parent.node)) return null;
+  const base = ancestorPath(parent);
+  return joinPath(base, jsxPath(parent.node)) ?? base;
 }
 
 function jsxPath(node: t.JSXElement): Path { return literalPath(expressionOf(attribute(node.openingElement.attributes, "path"))); }

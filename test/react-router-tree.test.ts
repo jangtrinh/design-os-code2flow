@@ -112,6 +112,39 @@ describe("React Router route tree", () => {
       export const App = () => <Routes><Route path="/" element={<p />} /><Route path="/docs/*" element={<p />}><Route path="intro/start" element={<Intro />} /><Route path="intro/other" element={<p />} /><Route path="intro/start/more" element={<p />} /><Route path="other" element={<p />} /></Route></Routes>;` });
     expect(links(g)).toEqual(["/docs/intro/start -> /", "/docs/intro/start -> /docs/intro/other", "/docs/intro/start -> /docs/intro/start/more", "/docs/intro/start -> /docs/other"]);
   });
+  it("climbs out of an index route under a splat parent", async () => {
+    const g = await scan({ "src/app.tsx": `
+      function DocsIndex() { return <Link to="..">Home</Link> }
+      function Intro() { return <Link to="../..">Home</Link> }
+      export const App = () => <Routes><Route path="/" element={<p />} /><Route path="/docs/*" element={<p />}><Route index element={<DocsIndex />} /><Route path="intro" element={<Intro />} /></Route></Routes>;` });
+    expect(links(g)).toEqual(["/docs -> /", "/docs/intro -> /"]);
+  });
+  it("counts what a layout without a path cannot prove: its own page, a computed parent, two different parents", async () => {
+    const g = await scan({ "src/app.tsx": `
+      function Top() { return <><Link to="?lang=en">EN</Link><Outlet /></> }
+      function Guard() { return <><NavLink to="settings">Settings</NavLink><Outlet /></> }
+      function Twice() { return <><NavLink to="list">List</NavLink><Outlet /></> }
+      export const App = () => <Routes><Route element={<Top />}><Route path="/about" element={<p />} /></Route><Route path={prefix}><Route element={<Guard />}><Route path="/x" element={<p />} /></Route></Route>
+        <Route path="/a"><Route element={<Twice />}><Route path="list" element={<p />} /></Route></Route><Route path="/b"><Route element={<Twice />}><Route path="other" element={<p />} /></Route></Route></Routes>;` });
+    expect(links(g)).toEqual([]); expect(counted(g, "unresolved-to")).toBe(3);
+  });
+  it("counts the loader of a layout without a path as shell navigation, and skips build output", async () => {
+    const g = await scan({
+      "src/router.tsx": 'export const router = createBrowserRouter([{ path: "/login" }, { element: <p />, loader: () => redirect("/login"), children: [{ path: "/home" }] }]);',
+      "dist/assets/index.js": 'createBrowserRouter([{ path: "/from-bundle" }]);',
+    });
+    expect(ids(g)).toEqual(["/home", "/login"]); expect(links(g)).toEqual(["shell -> /login"]); expect(g.edges[0].scope).toBe("shell");
+  });
+  it("prefers the most literal route and accepts optional segments", async () => {
+    const g = await scan({ "src/app.tsx": `
+      function Home() { return <><Link to="/users/42/settings">S</Link><Link to="/team">T</Link><Link to="/team/7">T7</Link><Link to="/about">A</Link><Link to="/en/about">E</Link></> }
+      export const App = () => <Routes><Route path="/" element={<Home />} /><Route path="/users/:id/:tab" element={<p />} /><Route path="/users/:id/settings" element={<p />} /><Route path="/team/:id?" element={<p />} /><Route path="/en?/about" element={<p />} /></Routes>;` });
+    expect([...new Set(links(g))]).toEqual(["/ -> /en?/about", "/ -> /team/[id?]", "/ -> /users/[id]/settings"]);
+  });
+  it("reads deeply nested layouts without a path in linear time", async () => {
+    const depth = 40; const g = await scan({ "src/app.tsx": `export const App = () => <Routes>${"<Route element={<L />}>".repeat(depth)}<Route path="/leaf" element={<p />} />${"</Route>".repeat(depth)}</Routes>;` });
+    expect(ids(g)).toEqual(["/leaf"]);
+  }, 5000);
   it("follows a re-exported, renamed or function-local route list, and elements kept in a constant", async () => {
     const g = await scan({
       "src/a.tsx": 'import { routes } from "./routes";\nexport const a = createBrowserRouter(routes);', "src/routes/index.ts": 'export { list as routes } from "./list";', "src/routes/list.tsx": 'const inner = [{ path: "/re-exported" }];\nexport { inner as list };',
