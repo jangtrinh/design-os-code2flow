@@ -1,19 +1,38 @@
-import { existsSync, readdirSync } from "node:fs";
-import { join, relative } from "node:path";
-import type { ScreenNode } from "../../schema/index.js";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import type { Counters, ScreenNode } from "../../schema/index.js";
 import type { RouteResolver } from "../adapter-types.js";
 
-/** Recursively lists HTML files, excluding hidden and dependency directories. */
-export function htmlPaths(rootDir: string, directory = rootDir): string[] {
+/** Recursively lists the project's HTML files, excluding hidden and dependency directories. A link that leads out of the project is counted, not read. */
+export function htmlPaths(
+  rootDir: string,
+  counters: Counters,
+  directory = rootDir,
+): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const fullPath = join(directory, entry.name);
     if (entry.isDirectory()) {
       return entry.name === "node_modules" || entry.name.startsWith(".")
         ? []
-        : htmlPaths(rootDir, fullPath);
+        : htmlPaths(rootDir, counters, fullPath);
     }
-    return entry.name.endsWith(".html") ? [relative(rootDir, fullPath)] : [];
+    if (!entry.name.endsWith(".html")) return [];
+    const file = relative(rootDir, fullPath);
+    if (entry.isSymbolicLink() && !isInside(rootDir, fullPath)) {
+      counters[file] = { "symlink-skipped": 1 };
+      return [];
+    }
+    return [file];
   });
+}
+
+/** Whether a path is part of the project once every link on the way is followed. */
+export function isInside(rootDir: string, path: string): boolean {
+  try {
+    return realpathSync(path).startsWith(realpathSync(rootDir) + sep);
+  } catch {
+    return false; // the link leads nowhere
+  }
 }
 
 /** Converts an HTML file path to its canonical route-screen id. */

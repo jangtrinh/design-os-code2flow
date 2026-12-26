@@ -13,6 +13,7 @@ All notable changes to `design-os-code2flow` are documented in this file.
 - `run` exits 2 when the scan or the snapshot could not do its work. Exit 1 means only that lint found something.
 - `lint --json`, `diff --json` and `paths --json` were cut at 64 KB when read through a pipe. The whole output is written before the command exits, and a reader that stops early (`| head`) is not an error.
 - The plugin manifests and the security policy name the version of the package, 0.4.1. They said 1.0.0, which was never published.
+- Static HTML: a page that is a link to a file outside the project is counted (`symlink-skipped`) and not read, as in the other adapters.
 
 ### Added
 - `code2flow --version` (or `-v`) prints the version of the package.
