@@ -28,7 +28,7 @@ Shell navigation is sourced from (a) any component rendered by ≥50% of Route S
 
 ## Nothing vanishes silently
 
-Anything the parser saw but did not emit is a per-file counter in `graph.json`: `normalizations` (redirect to the same route), `anchor-hash`, `unresolved-expression`, `candidate-breadth-limit`, `merged-identical-edge`, `merged-prop-href-duplicate`, `setter-without-overlay`, `hover-trigger-unresolved`, `needs-sample`, and from capture: `capture-failed`, `no-url`, `login-redirect`, `capture-capped`. A re-`scan` keeps the last snapshot's counters (its shots still exist). `code2flow lint` turns the ones a person should act on into findings.
+Anything the parser saw but did not emit is a per-file counter in `graph.json`: `normalizations` (redirect to the same route), `anchor-hash`, `unresolved-expression`, `candidate-breadth-limit`, `merged-identical-edge`, `merged-prop-href-duplicate`, `setter-without-overlay`, `hover-trigger-unresolved`, `asset-link`, `link-to-unmapped-route`, `needs-sample`, and from capture: `capture-failed`, `no-url`, `login-redirect`, `capture-capped`. A re-`scan` keeps the last snapshot's counters (its shots still exist). `code2flow lint` turns the ones a person should act on into findings.
 
 ## Capture policy (ADR-0007)
 

@@ -14,7 +14,7 @@ npx code2flow run  /path/to/repo     # starts the dev server (config `devCommand
 npx code2flow run  /path/to/repo --url http://127.0.0.1:3000   # when you already run the server
 ```
 
-`run` writes `.code2flow/run-summary.json`. Exit codes: 0 ran and lint found no error · 1 ran and lint found a broken link · 2 did not run (no `serverUrl`, port already in use, dev server failed, malformed manifest). Steps 1–4 below are what `run` does, one at a time.
+`run` writes `.code2flow/run-summary.json`. Exit codes: 0 ran and lint found no error · 1 ran and lint found a broken link · 2 did not run (no `serverUrl`, port already in use, dev server failed, no routes found, no screen could be captured, malformed manifest). Steps 1–4 below are what `run` does, one at a time.
 
 ## 1. Scan
 
@@ -23,6 +23,8 @@ npx code2flow scan /path/to/repo
 ```
 
 Writes `/path/to/repo/.code2flow/graph.json` (screens, transitions, counters) and `route-samples.json` (concrete URLs for dynamic routes found in the code). Add `.code2flow/` to that repo's `.gitignore`.
+
+When the framework is recognised but no route can be read, `scan` fails and says what it looked for: an empty map would pass every later check.
 
 The summary names every dynamic route that still has no sample URL. Give them one in `code2flow.config.json` (see the config reference) or let the next step discover them from links on captured pages.
 
@@ -38,7 +40,7 @@ Every screen with a URL is opened, allowed to settle (network idle, fonts and im
 
 Apps behind a login: run `npx code2flow login /path/to/repo --url …` once, sign in by hand in the window that opens, and the session is saved to `.code2flow/storage-state.json`; every later `snapshot` uses it automatically (and `export` prints a reminder that the captures may show real account data).
 
-Screenshots are stored as `.code2flow/shots/<hash-of-screen-id>.jpg`, so re-scanning after adding a route never mixes up images. Pages larger than the capture cap (2200 × 10000) are captured up to the cap and counted as `capture-capped`.
+Screenshots are stored as `.code2flow/shots/<hash-of-screen-id>.jpg`, so re-scanning after adding a route never mixes up images. When no screen at all can be captured (the server is down), `snapshot` fails and leaves the previous captures as they were. Pages larger than the capture cap (2200 × 10000) are captured up to the cap and counted as `capture-capped`.
 
 ## 3. Serve
 
@@ -84,7 +86,9 @@ npx code2flow lint /path/to/repo --fail-on error   # broken links, orphans, dead
 npx code2flow diff /path/to/repo --from previous-graph.json   # or --from /path/to/older-checkout; --exit-code, --json
 ```
 
-Exit codes: `0` ok, `1` findings at or above `--fail-on` (or a command error, printed as one line), `2` usage.
+Exit codes: `0` ok, `1` findings at or above `--fail-on` (or a command error, printed as one line), `2` usage. An unknown flag, or a value a flag does not take (`--fail-on warning`), is a usage error, so a typo cannot turn the check off. Flags may be written `--fail-on warn` or `--fail-on=warn`.
+
+A broken link in the shared menu is reported once, with `shell` as its screen.
 
 ## 8. From a clone
 
