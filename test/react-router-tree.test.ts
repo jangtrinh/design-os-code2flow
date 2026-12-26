@@ -84,6 +84,42 @@ describe("React Router route tree", () => {
       export const App = () => <Routes><Route path="/" element={<Home />} /></Routes>;` });
     expect(links(g)).toEqual(["/ -> /?tab=b", "/ -> external:mailto:a@b.c", "/ -> missing:/gone"]); expect(ids(g)).toEqual(["/", "/?tab=b"]);
   });
+  it("resolves relative links of a layout without a path against the route around it", async () => {
+    const g = await scan({ "src/app.tsx": `
+      function Top() { return <><NavLink to="about">About</NavLink><NavLink to="gone">Gone</NavLink><Outlet /></> }
+      function Inner() { return <><NavLink to="settings">Settings</NavLink><Outlet /></> }
+      export const App = () => <Routes><Route element={<Top />}><Route path="/about" element={<p />} /></Route><Route path="/app"><Route element={<Inner />}><Route path="settings" element={<p />} /></Route></Route></Routes>;` });
+    expect(links(g)).toEqual(["shell -> /about", "shell -> /app/settings", "shell -> missing:/gone"]);
+  });
+  it("gives links in loader, action and errorElement to their route", async () => {
+    const g = await scan({ "src/router.tsx": `export const router = createBrowserRouter([{ path: "/app", children: [
+      { path: "a", element: <p />, loader: () => redirect("/login"), errorElement: <Link to="/app">Up</Link> }, { path: makePath(), loader: () => redirect("/login") }, { loader: () => redirect("/login"), children: [] }] }, { path: "/login" }]);` });
+    expect(links(g)).toEqual(["/app -> /login", "/app/a -> /app", "/app/a -> /login"]); expect(counted(g, "navigation-without-route")).toBe(1);
+  });
+  it("finds the layout around an <Outlet />, inside a fragment too, and takes an empty children list for a page", async () => {
+    const g = await scan({
+      "src/app.tsx": `
+        function Main({ children }) { return <><NavLink to="/gone">Gone</NavLink>{children}</> }
+        function Bar() { return <><NavLink to="/a">A</NavLink><Outlet /></> }
+        export const App = () => <Routes><Route element={<Main><Outlet /></Main>}><><Route path="/a" element={<p />} /></></Route><Route element={<Bar />}><><Route path="/b" element={<p />} /></></Route></Routes>;`,
+      "src/router.tsx": 'function About() { return <Link to="/a">A</Link> }\nexport const router = createBrowserRouter([{ path: "/about", element: <About />, children: [] }, { index: false, element: <p />, children: [{ path: "c" }] }]);',
+    });
+    expect(ids(g)).toEqual(["/a", "/about", "/b", "/c"]); expect(links(g)).toEqual(["/about -> /a", "shell -> /a", "shell -> missing:/gone"]);
+  });
+  it("leads `..` out of a splat parent to its base, cancels a/.., and honours relative: path in navigate", async () => {
+    const g = await scan({ "src/app.tsx": `
+      function Intro() { const navigate = useNavigate(); return <><Link to="../other">Other</Link><Link to="../..">Top</Link><Link to="x/../more">More</Link><button onClick={() => navigate("../other", { relative: "path" })}>Go</button></> }
+      export const App = () => <Routes><Route path="/" element={<p />} /><Route path="/docs/*" element={<p />}><Route path="intro/start" element={<Intro />} /><Route path="intro/other" element={<p />} /><Route path="intro/start/more" element={<p />} /><Route path="other" element={<p />} /></Route></Routes>;` });
+    expect(links(g)).toEqual(["/docs/intro/start -> /", "/docs/intro/start -> /docs/intro/other", "/docs/intro/start -> /docs/intro/start/more", "/docs/intro/start -> /docs/other"]);
+  });
+  it("follows a re-exported, renamed or function-local route list, and elements kept in a constant", async () => {
+    const g = await scan({
+      "src/a.tsx": 'import { routes } from "./routes";\nexport const a = createBrowserRouter(routes);', "src/routes/index.ts": 'export { list as routes } from "./list";', "src/routes/list.tsx": 'const inner = [{ path: "/re-exported" }];\nexport { inner as list };',
+      "src/b.tsx": 'export function make() { const local = [{ path: "/local" }]; return createBrowserRouter(local); }',
+      "src/c.tsx": 'const elements = createRoutesFromElements(<Route path="/elements" element={<p />} />);\nexport const c = createBrowserRouter(elements as RouteObject[]);',
+    });
+    expect(ids(g)).toEqual(["/elements", "/local", "/re-exported"]); expect(counted(g, "routes-not-literal")).toBe(0);
+  });
   it("keeps a query-only link on its own screen, also under a splat route", async () => {
     const g = await scan({ "src/app.tsx": `
       function Files() { const [, setSearchParams] = useSearchParams(); return <><button onClick={() => setSearchParams({ tab: "a" })}>A</button><Link to="?tab=b">B</Link><Link to="sub">Sub</Link></> }

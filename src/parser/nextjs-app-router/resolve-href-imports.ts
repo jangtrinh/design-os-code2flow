@@ -30,7 +30,7 @@ function findExportedString(file: ParsedFile, name: string): string | null {
   return init && t.isStringLiteral(init) ? init.value : null;
 }
 
-function findVariableInit(file: ParsedFile, name: string): t.Expression | null {
+export function findVariableInit(file: ParsedFile, name: string): t.Expression | null {
   const holder: { found: t.Expression | null } = { found: null };
   traverseFile(file, { VariableDeclarator(path) { if (t.isIdentifier(path.node.id, { name }) && path.node.init && t.isExpression(path.node.init)) { holder.found = path.node.init; path.stop(); } } });
   return holder.found;

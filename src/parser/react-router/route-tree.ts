@@ -2,7 +2,7 @@ import type { NodePath } from "@babel/traverse";
 import * as t from "@babel/types";
 import type { ParsedFile } from "../nextjs-app-router/parse-source-file.js";
 import { traverseFile } from "../nextjs-app-router/parse-source-file.js";
-import { importedName } from "../nextjs-app-router/resolve-href-imports.js";
+import { findVariableInit, importedName } from "../nextjs-app-router/resolve-href-imports.js";
 import { resolveSourceModule } from "../nextjs-app-router/resolve-source-module.js";
 
 /** One declared route. `path` is null for a layout without a path of its own: it wraps screens but is not one. */
@@ -10,7 +10,8 @@ export interface DeclaredRoute {
   path: string | null;
   /** Path of the nearest ancestor route that has one: where `..` leads. */
   parent: string | null;
-  element: t.Node | null;
+  /** The `<Route>` or route object: a link anywhere inside it (element, loader, errorElement) is on this route. */
+  node: t.Node;
   /** The page component, inside any Suspense or guard wrapper. */
   component: string | null;
   wrappers: string[];
@@ -28,16 +29,17 @@ export function collectRoutes(files: ParsedFile[], rootDir: string, skip: (file:
   const found: DeclaredRoute[] = [];
   const parsed = new Map(files.map((file) => [file.absPath, file]));
 
-  const declare = (own: Path, index: boolean, base: Path, element: t.Node | null, component: string | null, layout: boolean, file: ParsedFile): Path => {
+  const declare = (node: t.Node, own: Path, index: boolean, base: Path, element: t.Node | null, component: string | null, layout: boolean, file: ParsedFile): Path => {
     const path = joinPath(base, own ?? (index ? "" : null));
-    if (path === COMPUTED) { skip(file.file); return COMPUTED; }
+    if (path === COMPUTED) { skip(file.file); found.push({ path: null, parent: null, node, component: null, wrappers: [], file: file.file, layout: false }); return COMPUTED; }
     const names = component ? [component] : elementComponents(element);
-    if (path !== null || layout) found.push({ path, parent: base === COMPUTED ? null : base, element, component: names.at(-1) ?? null, wrappers: names.slice(0, -1), file: file.file, layout });
+    found.push({ path, parent: base === COMPUTED ? null : base, node, component: names.at(-1) ?? null, wrappers: names.slice(0, -1), file: file.file, layout });
     return path ?? base;
   };
 
   const readObjects = (list: t.Node, base: Path, file: ParsedFile, open: t.Node[] = []): void => {
     const source = literalSource(list, file);
+    if (source && isElementsCall(source.node)) return; // its <Route> elements are read where they are written
     if (!t.isArrayExpression(source?.node) || open.includes(source.node)) return skip(file.file); // a list inside itself has no end
     const lists = [...open, source.node];
     for (const item of source.node.elements) {
@@ -46,7 +48,9 @@ export function collectRoutes(files: ParsedFile[], rootDir: string, skip: (file:
       if (!route || !t.isObjectExpression(route.node)) { skip(source.file.file); continue; }
       const children = property(route.node, "children");
       const component = property(route.node, "Component");
-      const path = declare(literalPath(property(route.node, "path")), property(route.node, "index") !== null, base, property(route.node, "element"), t.isIdentifier(component) ? component.name : null, children !== null, route.file);
+      const index = property(route.node, "index");
+      const layout = children !== null && !(t.isArrayExpression(children) && !children.elements.length);
+      const path = declare(route.node, literalPath(property(route.node, "path")), index !== null && !isFalse(index), base, property(route.node, "element"), t.isIdentifier(component) ? component.name : null, layout, route.file);
       if (children) readObjects(children, path, route.file, lists);
     }
   };
@@ -68,7 +72,13 @@ export function collectRoutes(files: ParsedFile[], rootDir: string, skip: (file:
       const exported = t.isImportDefaultSpecifier(specifier) ? target.ast.program.body.find((s): s is t.ExportDefaultDeclaration => t.isExportDefaultDeclaration(s))?.declaration : t.identifier(importedName(specifier, value.name));
       return exported ? literalSource(exported, target, hops + 1) : null;
     }
-    return null;
+    for (const statement of file.ast.program.body) if (t.isExportNamedDeclaration(statement)) for (const s of statement.specifiers) {
+      if (!t.isExportSpecifier(s) || !t.isIdentifier(s.exported, { name: value.name })) continue;
+      const module = statement.source ? resolveSourceModule(statement.source.value, file.absPath, rootDir) : file;
+      return module ? literalSource(s.local, parsed.get(module.absPath) ?? module, hops + 1) : null;
+    }
+    const local = findVariableInit(file, value.name); // declared inside the function that builds the router
+    return local ? literalSource(local, file, hops + 1) : null;
   };
 
   for (const file of files) traverseFile(file, {
@@ -76,12 +86,12 @@ export function collectRoutes(files: ParsedFile[], rootDir: string, skip: (file:
       if (!isRouteElement(path.node)) return;
       const { attributes } = path.node.openingElement;
       const component = expressionOf(attribute(attributes, "Component"));
-      declare(jsxPath(path.node), attribute(attributes, "index") !== null, ancestorPath(path), expressionOf(attribute(attributes, "element")), t.isIdentifier(component) ? component.name : null, path.node.children.some(isRouteElement), file);
+      const index = attribute(attributes, "index");
+      declare(path.node, jsxPath(path.node), index !== null && !isFalse(expressionOf(index)), ancestorPath(path), expressionOf(attribute(attributes, "element")), t.isIdentifier(component) ? component.name : null, containsRoute(path.node), file);
     },
     CallExpression(path) {
       const routes = path.node.arguments[0];
       if (!t.isIdentifier(path.node.callee, { name: "createBrowserRouter" }) || !routes) return;
-      if (t.isCallExpression(routes) && t.isIdentifier(routes.callee) && /^createRoutesFrom(Elements|Children)$/.test(routes.callee.name)) return; // its <Route> elements are read above
       readObjects(routes, null, file);
     },
   });
@@ -91,6 +101,10 @@ export function collectRoutes(files: ParsedFile[], rootDir: string, skip: (file:
 const MAX_HOPS = 5;
 
 function isRouteElement(node: t.Node): node is t.JSXElement { return t.isJSXElement(node) && t.isJSXIdentifier(node.openingElement.name, { name: "Route" }); }
+
+function containsRoute(node: t.JSXElement | t.JSXFragment): boolean { return node.children.some((child) => isRouteElement(child) || (t.isJSXFragment(child) && containsRoute(child))); }
+function isElementsCall(node: t.Node): boolean { return t.isCallExpression(node) && t.isIdentifier(node.callee) && /^createRoutesFrom(Elements|Children)$/.test(node.callee.name); }
+function isFalse(node: t.Node | null): boolean { return t.isBooleanLiteral(node, { value: false }); }
 
 function ancestorPath(path: NodePath): Path {
   const parent = path.findParent((p) => isRouteElement(p.node));
@@ -114,10 +128,10 @@ function joinPath(base: Path, child: Path): Path {
   return `${(base ?? "").replace(/\/\*$/, "").replace(/\/+$/, "")}/${child}`;
 }
 
-/** Component names from the outside in: `<Guard><Suspense><Mail /></Suspense></Guard>` ends with the page. */
+/** Component names from the outside in: `<Guard><Suspense><Mail /></Suspense></Guard>` ends with the page. `<Outlet />` is a hole, not a page. */
 function elementComponents(node: t.Node | null): string[] {
   if (!t.isJSXElement(node) && !t.isJSXFragment(node)) return [];
-  const own = t.isJSXElement(node) && t.isJSXIdentifier(node.openingElement.name) && /^[A-Z]/.test(node.openingElement.name.name) ? [node.openingElement.name.name] : [];
+  const own = t.isJSXElement(node) && t.isJSXIdentifier(node.openingElement.name) && /^(?!Outlet$)[A-Z]/.test(node.openingElement.name.name) ? [node.openingElement.name.name] : [];
   const children = node.children.filter((child) => t.isJSXElement(child) || t.isJSXFragment(child));
   return children.length === 1 ? [...own, ...elementComponents(children[0])] : own;
 }

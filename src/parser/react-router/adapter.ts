@@ -37,13 +37,13 @@ export const reactRouterAdapter: IngestorAdapter<DetectedReactRouter> = {
 };
 
 function extractEdges(file: ParsedFile, registry: ReactRouteRegistry, states: Map<string, ScreenNode>, counters: Counters): ActionEdge[] {
-  const { componentRoutes: owners, elementRoutes, shellComponents: shells, resolve } = registry;
+  const { componentRoutes: owners, nodeRoutes, shellComponents: shells, layoutBases, resolve } = registry;
   const edges: ActionEdge[] = [];
   let sequence = 0;
   const ownerFor = (path: Parameters<typeof enclosingComponentName>[0]) => enclosingComponentName(path);
   const sourceFor = (path: Parameters<typeof enclosingComponentName>[0]): string | null => {
-    const element = path.findParent((p) => elementRoutes.has(p.node));
-    return (element && elementRoutes.get(element.node)) ?? owners.get(ownerFor(path) ?? "") ?? null;
+    const declaration = path.findParent((p) => nodeRoutes.has(p.node));
+    return declaration ? nodeRoutes.get(declaration.node) ?? null : owners.get(ownerFor(path) ?? "") ?? null;
   };
   const add = (path: Parameters<typeof enclosingComponentName>[0], value: string, pattern: string, confidence: "high" | "medium" = "high", fromUrl = false) => {
     const source = sourceFor(path); const shell = shells.has(ownerFor(path) ?? "");
@@ -51,7 +51,7 @@ function extractEdges(file: ParsedFile, registry: ReactRouteRegistry, states: Ma
     if (value.startsWith("#")) { bump(counters, file.file, "anchor-hash"); return; }
     const external = EXTERNAL_HREF.test(value);
     const [pathname, query] = value.split("#")[0].split("?", 2);
-    const absolute = external ? null : absolutePath(pathname, source, registry.parentRoutes, fromUrl);
+    const absolute = external ? null : absolutePath(pathname, source ?? layoutBases.get(ownerFor(path) ?? "") ?? null, registry.parentRoutes, fromUrl);
     if (!external && absolute === null) { bump(counters, file.file, "unresolved-to"); return; }
     const route = absolute === null ? null : resolve(absolute);
     // `..` leads to the parent route, which may have no screen here: that is not proof of a broken link.
@@ -71,7 +71,7 @@ function extractEdges(file: ParsedFile, registry: ReactRouteRegistry, states: Ma
     CallExpression(path) {
       const argument = path.node.arguments[0];
       if ((t.isNumericLiteral(argument) || t.isUnaryExpression(argument, { operator: "-" }) && t.isNumericLiteral(argument.argument)) && t.isIdentifier(path.node.callee) && /navigate/i.test(path.node.callee.name)) { bump(counters, file.file, "navigate-history-offset"); return; }
-      if (t.isStringLiteral(argument) && t.isIdentifier(path.node.callee) && (path.node.callee.name === "redirect" || /navigate/i.test(path.node.callee.name))) add(path, argument.value, path.node.callee.name === "redirect" ? "redirect" : "use-navigate");
+      if (t.isStringLiteral(argument) && t.isIdentifier(path.node.callee) && (path.node.callee.name === "redirect" || /navigate/i.test(path.node.callee.name))) add(path, argument.value, path.node.callee.name === "redirect" ? "redirect" : "use-navigate", "high", isPathRelative(path.node.arguments[1]));
       if (t.isIdentifier(path.node.callee) && /^set[A-Z].*(Open|Visible)$/.test(path.node.callee.name) && t.isBooleanLiteral(argument, { value: true }) && /<Dialog\b/.test(file.source)) {
         const source = sourceFor(path); if (!source) return;
         const dialogId = dialogIdentifier(file) ?? "dialog";
@@ -108,15 +108,17 @@ function collectSearchParamStates(file: ParsedFile, owners: Map<string, string>,
   for (const value of values) if (value) state(route, `?tab=${value}`, file.file, states);
 }
 function dialogIdentifier(file: ParsedFile): string | null { const match = /<Dialog\b[^>]*\bid=["']([^"']+)["']/.exec(file.source); return match?.[1] ?? null; }
+/** `navigate("..", { relative: "path" })` */
+function isPathRelative(options: t.Node | undefined): boolean { return t.isObjectExpression(options) && options.properties.some((p) => t.isObjectProperty(p) && t.isIdentifier(p.key, { name: "relative" }) && t.isStringLiteral(p.value, { value: "path" })); }
 /** A `to` without a leading slash continues the route it is written in; null when that route is unknown. */
 function absolutePath(to: string, source: string | null, parents: Map<string, string>, fromUrl: boolean): string | null {
   if (to.startsWith("/")) return to;
   if (!source || to === "") return source;
   if (source.includes("[...")) return null; // what a splat matched is only known at runtime
   if (fromUrl) return posix.join(source, to);
-  let base = source; const rest: string[] = [];
-  for (const part of to.split("/")) if (part === "..") base = parents.get(base) ?? "/"; else if (part && part !== ".") rest.push(part);
-  return posix.join(base, ...rest);
+  let base = source; const parts = to.split("/");
+  while (parts[0] === "..") { parts.shift(); base = parents.get(base) ?? "/"; } // only leading ones climb routes; a/.. cancels out
+  return posix.join(base, ...parts);
 }
 function stringAttribute(node: t.JSXOpeningElement, name: string): string | null { const attr = node.attributes.find((a): a is t.JSXAttribute => t.isJSXAttribute(a) && t.isJSXIdentifier(a.name, { name })); return t.isStringLiteral(attr?.value) ? attr.value.value : attr?.value && t.isJSXExpressionContainer(attr.value) && t.isStringLiteral(attr.value.expression) ? attr.value.expression.value : null; }
 function templateAttribute(node: t.JSXOpeningElement, name: string): string | null { const attr = node.attributes.find((a): a is t.JSXAttribute => t.isJSXAttribute(a) && t.isJSXIdentifier(a.name, { name })); const value = attr?.value; const expression = value && t.isJSXExpressionContainer(value) ? value.expression : null; if (!expression || !t.isTemplateLiteral(expression)) return null; const text = expression.quasis.map((part, index) => `${part.value.cooked ?? ""}${index < expression.expressions.length ? "x" : ""}`).join(""); return text.startsWith("/") ? text : null; }

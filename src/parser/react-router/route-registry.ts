@@ -6,9 +6,11 @@ import { collectRoutes } from "./route-tree.js";
 export interface ReactRouteRegistry {
   screens: ScreenNode[];
   componentRoutes: Map<string, string>;
-  /** Route by the JSX written in its `element`, for links that sit there and not in a component. */
-  elementRoutes: Map<t.Node, string>;
+  /** Route by the `<Route>` or object that declares it, for links written there and not in a component. Null: a route that has no screen. */
+  nodeRoutes: Map<t.Node, string | null>;
   shellComponents: Set<string>;
+  /** Path a relative link starts from in a layout that has no path of its own. */
+  layoutBases: Map<string, string>;
   /** Where `..` leads from a route: its parent route, not its parent folder. */
   parentRoutes: Map<string, string>;
   resolve(path: string): string | null;
@@ -16,30 +18,40 @@ export interface ReactRouteRegistry {
 
 export function buildReactRouteRegistry(files: ParsedFile[], rootDir: string, skip: (file: string) => void): ReactRouteRegistry {
   const componentRoutes = new Map<string, string>();
-  const elementRoutes = new Map<t.Node, string>();
+  const nodeRoutes = new Map<t.Node, string | null>();
   const shellComponents = new Set<string>();
+  const layoutBases = new Map<string, string>();
+  const seen = new Set<string>();
   const parentRoutes = new Map<string, string>();
   const wrapped = new Map<string, Set<string>>();
   const screens: ScreenNode[] = [];
   for (const route of collectRoutes(files, rootDir, skip)) {
     if (route.component && route.layout) shellComponents.add(route.component);
-    if (route.path === null) continue;
+    const parent = canonicalPath(basePath(route.parent ?? "/"));
+    if (route.path === null) {
+      nodeRoutes.set(route.node, route.parent === null ? null : canonicalPath(route.parent));
+      if (route.component && route.layout) layoutBases.set(route.component, parent);
+      continue;
+    }
     const id = canonicalPath(route.path);
-    const first = !parentRoutes.has(id);
-    if (route.element) elementRoutes.set(route.element, id);
+    const first = !seen.has(id);
+    seen.add(id);
+    nodeRoutes.set(route.node, id);
     // An index route repeats its parent's path: same screen, but its component owns the links on it.
     if (route.component && (first || !componentRoutes.has(route.component))) componentRoutes.set(route.component, id);
     for (const name of route.wrappers) wrapped.set(name, (wrapped.get(name) ?? new Set()).add(id));
     if (!first) continue;
-    parentRoutes.set(id, canonicalPath(route.parent ?? "/"));
+    for (const path of [id, canonicalPath(basePath(route.path))]) if (path === id || !parentRoutes.has(path)) parentRoutes.set(path, parent);
     screens.push({ id, kind: "route", filePath: route.file, dynamic: id.includes("[") || undefined, catchAll: id.includes("[...") || undefined });
   }
   // A guard around many routes belongs to none of them; around one route it is part of that screen.
   for (const [name, ids] of wrapped) if (ids.size === 1 && !componentRoutes.has(name)) componentRoutes.set(name, [...ids][0]);
   screens.sort((a, b) => a.id.localeCompare(b.id));
-  return { screens, componentRoutes, elementRoutes, shellComponents, parentRoutes, resolve: resolver(screens) };
+  return { screens, componentRoutes, nodeRoutes, shellComponents, layoutBases, parentRoutes, resolve: resolver(screens) };
 }
 
+/** What a splat route adds to the path is known only at runtime: its children and `..` go by the part before it. */
+export function basePath(path: string): string { return path.replace(/\/\*$/, "") || "/"; }
 function canonicalPath(path: string): string { const clean = (path.replace(/\/+$/, "") || "/").replace(/:([^/]+)/g, "[$1]").replace(/\*/g, "[...rest]"); return clean.startsWith("/") ? clean : `/${clean}`; }
 function resolver(screens: ScreenNode[]): (path: string) => string | null {
   const candidates = screens.map((screen) => ({ id: screen.id, regex: new RegExp(`^${screen.id.split("/").map((part) => part === "[...rest]" ? ".+" : /^\[.+\]$/.test(part) ? "[^/]+" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("/")}$`) })).sort((a, b) => Number(a.id.includes("[...")) - Number(b.id.includes("[...")));
