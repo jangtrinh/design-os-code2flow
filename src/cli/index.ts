@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { diffCommand } from "./diff-command.js";
 import { exportCommand } from "./export-command.js";
+import { flagErrors, parseArgs } from "./flags.js";
 import { renderCommand } from "./render-command.js";
 import { RenderUsageError } from "../snapshot/render-views.js";
 import { lintCommand } from "./lint-command.js";
@@ -15,6 +16,8 @@ import { scanCommand } from "./scan-command.js";
 import { serveCommand } from "./serve-command.js";
 import { snapshotCommand } from "./snapshot-command.js";
 import { storiesCommand } from "./stories-command.js";
+
+export { parseArgs };
 
 const USAGE = `code2flow — living user-flow canvas from a web codebase (100% local)
 
@@ -30,29 +33,9 @@ const USAGE = `code2flow — living user-flow canvas from a web codebase (100% l
   code2flow render <repo> [--png] [--pdf] [--feature id] [--story id] [--out dir] [--scale 2]  PNG/PDF hand-outs
   code2flow stories scaffold <repo> <prd.md>     prompt pack for writing code2flow.stories.json from a PRD
   code2flow stories validate <repo>              check the Story Manifest against the graph
-  code2flow lint <repo> [--fail-on error|warn]   broken links, orphans, dead-ends, needs-sample, captures
+  code2flow lint <repo> [--json] [--fail-on error|warn|info]   broken links, orphans, dead-ends, needs-sample, captures
   code2flow diff <repo> --from <graph.json|repo> what changed since an earlier scan
 `;
-
-/** Flags that take a value: `--flag --other` or a trailing `--flag` is a usage error, not silently `true`. */
-const VALUE_FLAGS = new Set(["url", "storage-state", "concurrency", "feature", "story", "out", "scale", "from", "to", "max", "dev", "fail-on", "email-env", "password-env", "path", "success-url"]);
-const BOOLEAN_FLAGS = new Set(["orphans", "dead-ends", "shell", "json", "headed", "exit-code", "no-skills", "png", "pdf", "manual", "relogin", "no-live"]);
-
-/** Tiny argv parser: positionals + --flag value / --flag. No dependency needed for nine commands. */
-export function parseArgs(argv: string[]): { command: string; positionals: string[]; flags: Record<string, string | true>; errors: string[] } {
-  const [command = "", ...rest] = argv;
-  const positionals: string[] = []; const flags: Record<string, string | true> = {}; const errors: string[] = [];
-  for (let i = 0; i < rest.length; i++) {
-    const a = rest[i];
-    if (!a.startsWith("--")) { positionals.push(a); continue; }
-    const name = a.slice(2); const next = rest[i + 1];
-    if (BOOLEAN_FLAGS.has(name)) flags[name] = true;
-    else if (next !== undefined && !next.startsWith("--")) { flags[name] = next; i++; }
-    else if (VALUE_FLAGS.has(name)) errors.push(`--${name} needs a value`);
-    else flags[name] = true;
-  }
-  return { command, positionals, flags, errors };
-}
 
 const here = dirname(fileURLToPath(import.meta.url));
 const VIEWER_DIR = join(here, "..", "..", "out", "viewer");
@@ -60,6 +43,8 @@ const VIEWER_DIR = join(here, "..", "..", "out", "viewer");
 export async function main(argv: string[]): Promise<number> {
   const { command, positionals, flags, errors } = parseArgs(argv);
   const repo = positionals[0];
+  if (flags.help === true) { console.log(USAGE); return 0; }
+  errors.push(...flagErrors(command, flags));
   if (errors.length) { console.error(`${command}: ${errors.join("; ")}`); return 2; }
   try {
     switch (command) {
@@ -75,7 +60,7 @@ export async function main(argv: string[]): Promise<number> {
       case "stories": if (!positionals[0] || !positionals[1]) return usage("stories: usage  code2flow stories scaffold <repo> <prd.md> | validate <repo>"); return await storiesCommand(positionals[0], positionals[1], positionals[2]); // sub-command first, then <repo>
       case "lint": if (!repo) return usage("lint: missing <repo>"); return await lintCommand(repo, flags);
       case "diff": if (!repo) return usage("diff: missing <repo>"); return await diffCommand(repo, flags);
-      case "--help": console.log(USAGE); return 0;
+      case "--help": case "-h": case "help": console.log(USAGE); return 0;
       default: console.log(USAGE); return command ? 2 : 0;
     }
   } catch (err) {
