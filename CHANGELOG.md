@@ -2,7 +2,7 @@
 
 All notable changes to `design-os-code2flow` are documented in this file.
 
-## [Unreleased]
+## [0.4.2] - 2026-12-26
 
 ### Fixed
 - A mistyped flag or level (`--failon warn`, `--fail-on warning`, `--fail-on=warn`) was ignored and a CI gate stayed green. It is a usage error now (exit 2); `--flag=value` works. A single-dash flag (`-fail-on`), an extra argument and an empty value are refused too.
