@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, realpathSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import type { Counters, ScreenNode } from "../../schema/index.js";
 import type { RouteResolver } from "../adapter-types.js";
 
@@ -29,7 +29,12 @@ export function htmlPaths(
 /** Whether a path is part of the project once every link on the way is followed. */
 export function isInside(rootDir: string, path: string): boolean {
   try {
-    return realpathSync(path).startsWith(realpathSync(rootDir) + sep);
+    // `native` returns the case on disk: a root typed in another case is still the same folder.
+    const rest = relative(
+      realpathSync.native(rootDir),
+      realpathSync.native(path),
+    );
+    return rest !== ".." && !rest.startsWith(`..${sep}`) && !isAbsolute(rest);
   } catch {
     return false; // the link leads nowhere
   }

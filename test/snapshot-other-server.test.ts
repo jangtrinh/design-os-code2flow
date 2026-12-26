@@ -10,9 +10,9 @@ afterEach(() => { for (const s of servers) { s.close(); s.closeAllConnections();
 
 type Answer = string | [status: number, body: string] | undefined;
 /** A server answering from a function of the path; undefined is a 404 page, as most servers send one: a full page with a heading. */
-function serve(answer: (path: string) => Answer): Promise<string> {
+function serve(answer: (path: string, accept: string) => Answer): Promise<string> {
   const server = createServer((req, res) => {
-    const found = answer(new URL(req.url ?? "/", "http://x").pathname) ?? [404, html("Not found")]; const [status, body] = typeof found === "string" ? [200, found] : found;
+    const found = answer(new URL(req.url ?? "/", "http://x").pathname, req.headers.accept ?? "") ?? [404, html("Not found")]; const [status, body] = typeof found === "string" ? [200, found] : found;
     res.writeHead(status, { "content-type": "text/html" }); res.end(body);
   });
   servers.push(server);
@@ -28,11 +28,11 @@ const contents = (): string[] => readdirSync(join(fx!.dir, ".code2flow", "shots"
 
 describe("snapshot against pages that are not the screen (seam: exit code and .code2flow/ files)", () => {
   it("counts an error page as a failed capture and keeps no picture of it", async () => {
-    fx = tempRepo("error-page", { ...NEXT, "app/404/page.tsx": PAGE, "app/moved/page.tsx": PAGE, "app/[...rest]/page.tsx": PAGE, "app/docs/[...parts]/page.tsx": PAGE, "code2flow.config.json": JSON.stringify({ routeExamples: { "/[...rest]": ["/nowhere"], "/docs/[...parts]": ["/docs/gone"] } }) });
-    const r = await snapshot(await serve((p) => (["/about", "/gone", "/nowhere", "/docs/gone"].includes(p) ? undefined : p === "/moved" ? "<script>location.replace('/gone')</script>" : p === "/team" ? [403, html("Forbidden")] : p === "/404" ? [404, html("Lost?")] : html(`Page ${p}`))));
+    fx = tempRepo("error-page", { ...NEXT, "app/404/page.tsx": PAGE, "app/moved/page.tsx": PAGE, "app/[...rest]/page.tsx": PAGE, "app/docs/[...parts]/page.tsx": PAGE, "code2flow.config.json": JSON.stringify({ routeExamples: { "/[...rest]": ["/nowhere"], "/docs/[...parts]": ["/docs/gone"], "/posts/[id]": ["/posts/404"] } }), "app/posts/[id]/page.tsx": PAGE });
+    const r = await snapshot(await serve((p) => (["/about", "/gone", "/nowhere", "/docs/gone", "/posts/404"].includes(p) ? undefined : p === "/moved" ? "<script>location.replace('/gone')</script>" : p === "/team" ? [403, html("Forbidden")] : p === "/404" ? [404, html("Lost?")] : html(`Page ${p}`))));
     expect(r.code).toBe(0); expect(Object.keys(data("shots-meta.json")).sort()).toEqual(["/", "/404", "/[...rest]", "/orders"]); // `/404` and the page for every unknown address answer 404 by design
     expect(r.out).toContain("capture failed /about /about: HTTP 404"); expect(r.out).toContain("capture failed /team /team: HTTP 403; if this page needs a session, run `code2flow login` first");
-    expect((data("graph.json").counters as Record<string, unknown>).snapshot).toEqual({ "capture-failed": 4 }); expect(r.out).toContain("capture failed /moved /moved: HTTP 404");
+    expect((data("graph.json").counters as Record<string, unknown>).snapshot).toEqual({ "capture-failed": 5 }); expect(r.out).toContain("capture failed /moved /moved: HTTP 404");
     expect(existsSync(shotFiles(join(fx.dir, ".code2flow", "shots"), "/about").full)).toBe(false);
   }, 60_000);
 
@@ -47,12 +47,12 @@ describe("snapshot against pages that are not the screen (seam: exit code and .c
 
   it("fails on a single-page app that answers every address of a Next.js project with the same page", async () => {
     fx = tempRepo("spa-on-port", NEXT); const r = await snapshot(await serve(() => html("Vite App")));
-    expect(r.code).toBe(1); expect(r.out).toMatch(/is not serving this app: it answers \/about, \/orders, \/team with one and the same page, and this is a Next\.js project\./);
+    expect(r.code).toBe(1); expect(r.out).toMatch(/is not serving this app: it answers \/, \/about, \/orders, \/team with one and the same page, and Next\.js did not make it\./);
   }, 60_000);
 
   it("looks at the sampled addresses when every screen has a parameter in its path", async () => {
     fx = tempRepo("locale-only", { "package.json": NEXT["package.json"], "app/[locale]/page.tsx": PAGE, "app/[locale]/about/page.tsx": PAGE, "code2flow.config.json": JSON.stringify({ routeExamples: { "/[locale]": ["/en"], "/[locale]/about": ["/en/about"] } }) });
-    const r = await snapshot(await serve(() => html("Vite App"))); expect(r.code).toBe(1); expect(r.out).toMatch(/it answers \/en, \/en\/about with one and the same page/);
+    const r = await snapshot(await serve(() => html("Vite App"))); expect(r.code).toBe(1); expect(r.out).toMatch(/it answers \/, \/en, \/en\/about with one and the same page/);
     expect((await snapshot(await serve((p) => html(p)))).code).toBe(0);
   }, 60_000);
 
@@ -71,5 +71,34 @@ describe("snapshot against pages that are not the screen (seam: exit code and .c
     expect(wrong.code).toBe(1); expect(wrong.out).toMatch(/the page at \/ is titled "Another product", but index\.html says "Orders desk"/);
     expect((await snapshot(await serve(() => html("Orders desk (dev)")))).code).toBe(0); fx.cleanup();
     fx = tempRepo("spa-title-template", { ...ROUTER, "index.html": html("%VITE_APP_TITLE%") }); expect((await snapshot(other)).code).toBe(0);
+  }, 60_000);
+
+  it("compares the home page too when there is only one other page", async () => {
+    fx = tempRepo("two-pages", { "package.json": NEXT["package.json"], "app/page.tsx": PAGE, "app/about/page.tsx": PAGE });
+    expect((await snapshot(await serve(() => html("Vite App")))).code).toBe(1);
+  }, 60_000);
+
+  it("accepts a sign-in page that Next.js itself puts at every address", async () => {
+    fx = tempRepo("sign-in-wall", NEXT); const wall = html("Sign in").replace("</body>", '<script src="/_next/static/chunks/main.js"></script></body>');
+    expect((await snapshot(await serve(() => wall))).code).toBe(0);
+  }, 60_000);
+
+  it("accepts an app whose sampled addresses are gone, and one that answers only requests for HTML", async () => {
+    fx = tempRepo("empty-database", { "package.json": NEXT["package.json"], "app/page.tsx": PAGE, "app/404/page.tsx": PAGE, "app/orders/[id]/page.tsx": PAGE, "app/users/[id]/page.tsx": PAGE, "code2flow.config.json": JSON.stringify({ routeExamples: { "/orders/[id]": ["/orders/9"], "/users/[id]": ["/users/9"] } }) });
+    const r = await snapshot(await serve((p) => (p === "/" ? html("Home") : undefined))); expect(r.code).toBe(0); expect(r.out).toMatch(/2 captured, 2 failed/); fx.cleanup();
+    fx = tempRepo("html-only", NEXT); expect((await snapshot(await serve((p, accept) => (p === "/" || accept.includes("text/html") ? html(p) : undefined)))).out).toMatch(/4 captured, 0 failed/);
+  }, 60_000);
+
+  it("accepts a React Router app rendered on the server, and a title written with entities", async () => {
+    fx = tempRepo("rendered-titles", { ...ROUTER, "index.html": html("Vite + React") }); expect((await snapshot(await serve((p) => html(`Page ${p}`)))).code).toBe(0); fx.cleanup();
+    fx = tempRepo("entities", { ...ROUTER, "index.html": `<!-- <title>Old</title> -->${html("Bread &amp; Butter")}` }); expect((await snapshot(await serve(() => html("Bread & Butter")))).code).toBe(0);
+  }, 60_000);
+
+  it("static HTML: finds out about short addresses even when folders fill the list, and sees a redirect to the sign-in page", async () => {
+    const pages: Record<string, string> = { "index.html": html("Home"), "pricing.html": html("Pricing"), "login.html": html("Log in"), "private.html": `<title>Private</title><script>location.replace("/login.html")</script>` };
+    for (const d of "abcdefgh") pages[`${d}/index.html`] = html(`Folder ${d}`);
+    fx = tempRepo("many-folders", pages);
+    const r = await snapshot(await serve((p) => pages[p.slice(1)] ?? pages[`${p.slice(1)}${p.endsWith("/") ? "" : "/"}index.html`] ?? pages[`${p.slice(1)}index.html`]));
+    expect(r.out).toMatch(/12 captured, 0 failed/); expect(r.out).toContain("login redirect: /private landed on /login");
   }, 60_000);
 });

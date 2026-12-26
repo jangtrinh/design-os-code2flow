@@ -3,6 +3,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { bump, type CanonicalFlowGraph, type Counters, type RouteSamples } from "../schema/index.js";
 import type { Code2FlowConfig } from "../schema/code2flow-config.js";
 import { captureContentFit, ErrorPage, type CaptureResult } from "./capture-content-fit.js";
+import { routeForHtmlFile } from "../parser/static-html/route-registry.js";
 import { launchBrowser, resolvePlaywright, type PageLike } from "./playwright-runtime.js";
 import { identifyServer } from "./server-identity.js";
 import { shotFileKey, shotFiles } from "./shot-file-key.js";
@@ -61,7 +62,8 @@ export async function runSnapshot(rootDir: string, graph: CanonicalFlowGraph, sa
               const r = await captureContentFit(page, base, url, shotFiles(shotsDir, id), config.capture, screen);
               meta[id] = r; done.add(id);
               if (r.clippedAtCap) { capped.push(id); bump(counters, "snapshot", "capture-capped"); }
-              const landed = graph.screens.find((s) => s.kind === "route" && routeMatches(s.id, r.finalPath))?.id;
+              const landedOn = r.finalPath.endsWith(".html") ? routeForHtmlFile(r.finalPath.slice(1)) : r.finalPath;
+              const landed = graph.screens.find((s) => s.kind === "route" && routeMatches(s.id, landedOn))?.id;
               const ownRoute = graph.screens.find((s) => s.id === id)?.parentScreenId ?? id;
               if (landed && landed !== ownRoute && r.finalPath !== url.split("?")[0] && accessRoutes.includes(landed)) { loginRedirects.push(id); bump(counters, "snapshot", "login-redirect"); log(`  login redirect: ${id} landed on ${landed}`); }
             } catch (err) {

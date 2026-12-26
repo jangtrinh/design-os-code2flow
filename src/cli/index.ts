@@ -87,6 +87,6 @@ async function exitWhenWritten(code: number): Promise<void> {
 }
 
 if (isCliEntry(process.argv[1], import.meta.url)) {
-  for (const stream of [process.stdout, process.stderr]) stream.on("error", (error: NodeJS.ErrnoException) => { if (error.code !== "EPIPE") throw error; });
+  for (const stream of [process.stdout, process.stderr]) stream.on("error", (error: NodeJS.ErrnoException) => { if (error.code !== "EPIPE" && error.code !== "EOF") throw error; /* EOF: the same on Windows */ });
   main(process.argv.slice(2)).then(exitWhenWritten);
 }
