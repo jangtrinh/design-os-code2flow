@@ -1,7 +1,7 @@
 {
   "name": "design-os-code2flow",
   "description": "Local-first AST codebase-to-user-flow mapper and 11-heuristic UX gap auditor across 7 frontend and mobile frameworks.",
-  "version": "1.0.0",
+  "version": "0.4.1",
   "author": {
     "name": "Jang Trinh",
     "url": "https://github.com/jangtrinh"

@@ -12,13 +12,19 @@ All notable changes to `design-os-code2flow` are documented in this file.
 - React Router: nested paths through every ancestor, index routes, route lists in a constant or a module, pages inside `Suspense` and guards, relative links; test and story files are no longer read.
 - `run` exits 2 when the scan or the snapshot could not do its work. Exit 1 means only that lint found something.
 - `lint --json`, `diff --json` and `paths --json` were cut at 64 KB when read through a pipe. The whole output is written before the command exits, and a reader that stops early (`| head`) is not an error.
+- The plugin manifests and the security policy name the version of the package, 0.4.1. They said 1.0.0, which was never published.
+
+### Added
+- `code2flow --version` (or `-v`) prints the version of the package.
 
 ## [0.4.1] - 2026-10-20
 
 ### Changed
 - License changed from MIT to the [PolyForm Shield License 1.0.0](LICENSE): free to use and modify, including for commercial work, but not to resell or to offer a competing product. Versions published before this release remain under MIT.
 
-## [1.0.0] - 2026-10-14
+## Plugin packaging - 2026-10-14
+
+Listed as 1.0.0 before. No package with that number was published; the version is the one in `package.json`.
 
 ### Added
 - Standardized **AI-Ready Repository Delivery Package** (`.claude-plugin`, `.codex-plugin`, `.agents/plugins`, `.factory-plugin`).

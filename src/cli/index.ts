@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { diffCommand } from "./diff-command.js";
@@ -35,10 +35,12 @@ const USAGE = `code2flow — living user-flow canvas from a web codebase (100% l
   code2flow stories validate <repo>              check the Story Manifest against the graph
   code2flow lint <repo> [--json] [--fail-on error|warn|info]   broken links, orphans, dead-ends, needs-sample, captures
   code2flow diff <repo> --from <graph.json|repo> what changed since an earlier scan
+  code2flow --version                            version of this package
 `;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const VIEWER_DIR = join(here, "..", "..", "out", "viewer");
+const packageVersion = (): string => (JSON.parse(readFileSync(join(here, "..", "..", "package.json"), "utf8")) as { version: string }).version;
 
 export async function main(argv: string[]): Promise<number> {
   const { command, positionals, flags, errors } = parseArgs(argv);
@@ -61,6 +63,7 @@ export async function main(argv: string[]): Promise<number> {
       case "lint": if (!repo) return usage("lint: missing <repo>"); return await lintCommand(repo, flags);
       case "diff": if (!repo) return usage("diff: missing <repo>"); return await diffCommand(repo, flags);
       case "--help": case "-h": case "help": console.log(USAGE); return 0;
+      case "--version": case "-v": console.log(packageVersion()); return 0;
       default: console.log(USAGE); return command ? 2 : 0;
     }
   } catch (err) {

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseArgs } from "../src/cli/index.js";
 import { cli, tempRepo } from "./helpers/temp-repo.js";
@@ -51,6 +52,11 @@ describe("CLI flags (seam: process exit codes)", () => {
   it("checks the flags of run before it starts anything", async () => {
     const r = await cli("run", fx.dir, "--dev", "touch started", "--fail-on", "warning");
     expect(r.code).toBe(2); expect(r.out).toBe('run: --fail-on "warning" is not a level; use error, warn or info');
+  });
+  it("prints the version of the package", async () => {
+    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+    for (const flag of ["--version", "-v"]) expect(await cli(flag)).toEqual({ code: 0, out: version });
+    expect((await cli("--help")).out).toContain("code2flow --version");
   });
   it("keeps an equals sign inside a value and prints help after a command", async () => {
     expect(parseArgs(["snapshot", "/repo", "--url=http://127.0.0.1:3000/?a=b"]).flags.url).toBe("http://127.0.0.1:3000/?a=b");
