@@ -5,7 +5,7 @@ All notable changes to `design-os-code2flow` are documented in this file.
 ## [Unreleased]
 
 ### Fixed
-- A mistyped flag or level (`--failon warn`, `--fail-on warning`, `--fail-on=warn`) was ignored and a CI gate stayed green. It is a usage error now (exit 2); `--flag=value` works.
+- A mistyped flag or level (`--failon warn`, `--fail-on warning`, `--fail-on=warn`) was ignored and a CI gate stayed green. It is a usage error now (exit 2); `--flag=value` works. A single-dash flag (`-fail-on`), an extra argument and an empty value are refused too.
 - `broken-link` covers the shared menu (layout, header, footer), and no longer reports route handlers, MDX and Pages Router pages, the base path of `[[...slug]]`, mail and phone links, or relative and script links in static HTML. A repo with a dead menu link fails `lint` for the first time.
 - `snapshot` fails when no screen could be captured, and keeps the previous captures.
 - `scan` fails when the project has no route the adapter can read, instead of writing an empty map.

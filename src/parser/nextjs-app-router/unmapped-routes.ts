@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { routePattern } from "../../schema/index.js";
-import { directoryToRoute, localeFits, withoutLocale } from "./route-registry.js";
+import { directoryToRoute, localeFits, startsUnknown, withoutLocale } from "./route-registry.js";
 
 /** Files that Next.js serves at a URL although they are not a page this adapter reads. */
 const APP_FILE_URL: [RegExp, string][] = [
@@ -30,7 +30,7 @@ export function unmappedRouteMatcher(appDir: string, locales: string[]): (path: 
     const stem = name.replace(PAGES_FILE, "");
     add("/" + [...relative(pagesDir, dir).split(sep), stem === "index" ? "" : stem].filter(Boolean).join("/"));
   });
-  return (path) => { const clean = path.split(/[?#]/)[0].replace(/\/+$/, "") || "/"; return served.some((s) => (s.regex.test(clean) && localeFits(s.id, clean, locales)) || s.bare?.test(clean)); };
+  return (path) => { const clean = path.split(/[?#]/)[0].replace(/\/+$/, "") || "/"; return served.some((s) => (s.regex.test(clean) && (startsUnknown(clean) || localeFits(s.id, clean, locales))) || s.bare?.test(clean)); };
 }
 
 function walk(dir: string, visit: (dir: string, name: string) => void): void {

@@ -46,7 +46,7 @@ export function detectShellNavigation(rootDir: string, appDir: string, pages: Pa
     if (!parsed) { bump(counters, relative(rootDir, abs), "parse-error"); continue; }
     for (const link of literalHrefs(parsed)) {
       if (link.href === "" || link.href.startsWith("#")) { bump(counters, parsed.file, "shell-empty-href"); continue; }
-      if (link.pathList) { bump(counters, parsed.file, "path-list-not-a-link"); continue; } // `["/_next", "/static"]`: paths without a label are data, not a menu
+      if (link.pathList) { bump(counters, parsed.file, "path-list-not-a-link"); continue; } // `["/_next", "/static", "favicon.ico"]`: several paths and no label in front are data, not a menu
       // `{ href: "brand-cream" }` in data next to the menu is a token, as in a prop: without a path shape it is not a link.
       if (link.fromData && !/[\/#?.:]/.test(link.href)) { bump(counters, parsed.file, "prop-value-not-a-path"); continue; }
       if (isLocalAssetHref(rootDir, link.href, parsed.file)) { bump(counters, parsed.file, "asset-link"); continue; }
@@ -154,7 +154,7 @@ function literalHrefs(parsed: ParsedFile): LiteralHref[] {
       const paths = strings.filter((e) => /^(\/|https?:\/\/)/.test(e.value)); if (!paths.length) return;
       const [href] = paths;
       const label = strings.find((e) => e !== href);
-      out.push({ href: href.value, label: label?.value, line: lineOf(href), snippet: snippetAt(parsed, href), pathList: paths.length === strings.length });
+      out.push({ href: href.value, label: label?.value, line: lineOf(href), snippet: snippetAt(parsed, href), pathList: paths.length > 1 && strings[0] === href });
     },
   });
   return out;

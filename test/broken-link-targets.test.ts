@@ -70,6 +70,19 @@ describe("broken-link (seam: lint findings and exit code)", () => {
     });
     expect((await brokenLinks(fx.dir)).links).toEqual(['/[locale] "Link: g" links to /${_}/gone, which is not a route (src/app/[locale]/page.tsx:1)']);
   });
+  it("keeps a link that starts with a page variable on that page, not on the home page of a locale", async () => {
+    fx = tempRepo("slug-variable", {
+      "package.json": '{"dependencies":{"next":"15"}}', "src/i18n/routing.ts": 'export const routing = { locales: ["en", "vi"], defaultLocale: "en" };',
+      "src/app/[locale]/about/page.tsx": PAGE, "src/app/[locale]/[slug]/page.tsx": PAGE,
+      "src/app/[locale]/page.tsx": "export default function Home({ slug, locale }) { return <p><a href={`/${slug}`}>post</a><a href={`/${locale}/about`}>about</a></p> }",
+    });
+    const graph = await ingest(fx.dir);
+    expect(graph.edges.map((e) => e.target)).toEqual(["/[locale]/[slug]", "/[locale]/about"]);
+  });
+  it("does not take a list of paths that also names a file for a menu", async () => {
+    fx = tempRepo("path-list-with-file", { "package.json": '{"dependencies":{"next":"15"}}', "app/page.tsx": PAGE, "app/layout.tsx": 'const IGNORED = ["/_next", "/static", "favicon.ico"];\nexport default function Layout({ children }) { return <html><body>{children}</body></html> }' });
+    expect((await brokenLinks(fx.dir)).links).toEqual([]);
+  });
   it("still reads a labelled menu entry that carries an icon or a second path", async () => {
     fx = tempRepo("tuple-icon", { "package.json": '{"dependencies":{"next":"15"}}', "app/page.tsx": PAGE, "app/layout.tsx": 'const NAV = [["Products", "/products", "/icons/box.svg"]];\nexport default function Layout({ children }) { return <html><body>{children}</body></html> }' });
     expect((await brokenLinks(fx.dir)).links).toEqual(['shell "Nav: Products" links to /products, which is not a route (app/layout.tsx:1)']);

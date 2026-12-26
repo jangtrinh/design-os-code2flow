@@ -38,9 +38,11 @@ export const UNKNOWN_SEGMENT = "__dyn__";
 
 /** `/about` is `/[locale]/about`, not `/[locale]` with locale "about", when the app declares its locales. */
 export function localeFits(routeId: string, path: string, locales: string[]): boolean {
-  const first = path.split("/")[1] ?? "";
-  return !LOCALE_SEGMENT.test(routeId) || !locales.length || locales.includes(first) || first === UNKNOWN_SEGMENT;
+  return !LOCALE_SEGMENT.test(routeId) || !locales.length || locales.includes(path.split("/")[1] ?? "");
 }
+
+/** `/${…}/about`: the first segment is known only at runtime, so it may be a locale. */
+export function startsUnknown(path: string): boolean { return path.split("/")[1] === UNKNOWN_SEGMENT; }
 
 /** `/[locale]/about` → `/about`, the way next-intl apps link to it; null for a route without a locale segment. */
 export function withoutLocale(routeId: string): string | null {
@@ -68,7 +70,9 @@ export function buildRouteRegistry(rootDir: string, appDir: string, locales: str
       const hit = matchers.find((m) => m.regex.test(clean) && localeFits(m.id, clean, locales));
       if (hit) return hit.id;
       const bare = localeless.find((m) => m.stripped === clean) ?? localelessMatchers.find((m) => m.regex.test(clean));
-      return bare ? bare.id : null;
+      if (bare) return bare.id;
+      // `/${locale}/about`: only when no route takes the unknown first segment as its own, as `/[locale]/[slug]` does for `/${slug}`.
+      return startsUnknown(clean) ? matchers.find((m) => m.regex.test(clean))?.id ?? null : null;
     },
   };
 }
