@@ -13,7 +13,6 @@ Light only. No dark mode, no dot grid, no glow. Verified against design:os `ui t
 - **Hover** styling only under `@media (hover: hover)`.
 
 ## Screen Frames — anatomy from the PDS Figma "Demo" frame (node 15370:489308, read 2026-09-03 via figma-agent)
-Reference: https://www.figma.com/design/OKaCq9ds8qnJRFaPyHjjbl/VSF---PCP?node-id=15370-489308
 - Container fill `#FCFCFC` (PDS `color/neutral/50`), padding 10, radius 8, 1 px border.
 - Eyebrow: feature name uppercase, 10 px Bold `#8A8D95` (PDS `{Feature name}`), route path 11 px mono on the right.
 - Title: 15 px Bold `#1A1B1E` (PDS uses 24 px on a 2000 px artboard; at the canvas scale 15 px keeps the proportion): `Screen name · State`, state part grey. Titles are REAL: page `h1`, dialog heading (`aria-labelledby` or first heading inside `[role=dialog]`), active tab label, read from the running app by `reports/read-titles.mjs`, never derived from the URL. A state card nested inside its parent frame shows only the state title.
